@@ -1957,7 +1957,18 @@
 
       /* ================= sincronização ao vivo (MQTT + assinatura ECDSA) ================= */
       var LIVE_KEY = "poker-sem-fim-nh-live-v1";
-      var BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
+      /* Reserva v2 (2026-12-12): ordem por evidência pública de disponibilidade.
+         HiveMQ e EMQX aceitaram MQTT em 11/12/2026 (100% em 30 dias); Eclipse 443
+         ficou fora (0/29 checagens). IoT Bhai e TBMQ demo são WSS na porta 443,
+         para redes que bloqueiam 8884/8084. Todos tentam na mesma ordem em
+         qualquer aparelho, para controlador e espectadores convergirem. */
+      var BROKERS = [
+        { url: "wss://broker.hivemq.com:8884/mqtt" },
+        { url: "wss://broker.emqx.io:8084/mqtt" },
+        { url: "wss://mqtt.iotbhai.io:443/mqtt" },
+        { url: "wss://demo.tbmq.io:443/mqtt", username: "demo" },
+        { url: "wss://broker.connectmq.com:8084/mqtt" }
+      ];
       var live = null, liveReady = false, liveClient = null, liveConnected = false;
       var liveDesired = false, brokerIdx = 0, reconnectAttempt = 0, reconnectTimer = null;
       var publishTimer = null, connectPublishTimer = null, applyingRemote = false;
@@ -2054,10 +2065,10 @@
           sala: live.roomId, chave: live.trustedPub, rec: live.recoveryPub })));
       }
       function topic(kind) { return "psfnh/v1/" + live.roomId + "/" + kind; }
-      function brokerUrl() {
+      function brokerCfg() {
         try {
           var o = localStorage.getItem("psfnh-broker-override");
-          if (o && /^wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(o)) return o;
+          if (o && /^wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(o)) return { url: o };
         } catch (e) {}
         return BROKERS[brokerIdx % BROKERS.length];
       }
@@ -2067,10 +2078,13 @@
         if (!window.mqtt) { renderLive(); liveMsg("Biblioteca de sincronização não carregou (sem internet?). O app segue local e pelo código de reserva.", false); return; }
         if (liveClient) { try { liveClient.end(true); } catch (e) {} liveClient = null; }
         liveConnected = false; renderLive();
-        var client = window.mqtt.connect(brokerUrl(), {
+        var cfg = brokerCfg();
+        var opts = {
           clientId: "psfnh-" + live.deviceId + "-" + randomHex(4),
-          clean: true, reconnectPeriod: 0, connectTimeout: 10000, keepalive: 30, timerVariant: "native"
-        });
+          clean: true, reconnectPeriod: 0, connectTimeout: 8000, keepalive: 30, timerVariant: "native"
+        };
+        if (cfg.username) opts.username = cfg.username;
+        var client = window.mqtt.connect(cfg.url, opts);
         liveClient = client;
         client.on("connect", function () {
           if (liveClient !== client) return;
@@ -2100,7 +2114,7 @@
           liveConnected = false; renderLive(); renderSpentBoard();
           if (!liveDesired) return;
           brokerIdx += 1; reconnectAttempt += 1;
-          var delay = Math.min(1000 * Math.pow(2, reconnectAttempt - 1), 15000) + Math.random() * 500;
+          var delay = Math.min(700 * Math.pow(2, reconnectAttempt - 1), 8000) + Math.random() * 400;
           clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(connectLive, delay);
         }
