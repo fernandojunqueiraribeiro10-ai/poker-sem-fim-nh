@@ -760,6 +760,7 @@
           <label class="pct">Temporada <input id="rankSeason" type="text" style="min-width:180px"></label>
           <p class="msg" id="rankInfo" aria-live="polite"></p>
           <div id="rankTable"></div>
+          <div id="rankLive"></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
             <button class="btn btn-gold" id="btnFinalizeGame" type="button">Encerrar jogo e lançar pontos no ranking</button>
             <button class="btn btn-ghost" id="btnCloseSeason" type="button">Fechar temporada</button>
@@ -1674,6 +1675,69 @@
         return Object.keys(state.ranking.standings).map(function (k) { return state.ranking.standings[k]; })
           .sort(function (a, b) { return b.points - a.points || b.wins - a.wins || b.seconds - a.seconds || b.thirds - a.thirds || a.name.localeCompare(b.name); });
       }
+      function liveRankingRows() {
+        if (!state.ranking.active || state.gameFinalized) return null;
+        var playing = state.players.filter(function (p) { return p.buyin > 0; });
+        if (!playing.length) return null;
+        var places = placements();
+        var aliveCount = alivePlayers().length;
+        var map = {};
+        Object.keys(state.ranking.standings).forEach(function (k) {
+          var s = state.ranking.standings[k];
+          map[k] = { name: s.name, before: s.points, tonight: 0, wins: s.wins, seconds: s.seconds, thirds: s.thirds, status: "Não jogou hoje", exact: true };
+        });
+        playing.forEach(function (p) {
+          var key = p.name.trim().toLowerCase();
+          var r = map[key] || { name: p.name, before: 0, tonight: 0, wins: 0, seconds: 0, thirds: 0, status: "", exact: true };
+          r.name = p.name;
+          var place = places[p.id];
+          if (place) {
+            r.tonight = pointsForPlace(place);
+            r.status = place + "º lugar";
+            r.exact = true;
+            if (place === 1) r.wins += 1;
+            if (place === 2) r.seconds += 1;
+            if (place === 3) r.thirds += 1;
+          } else {
+            r.tonight = pointsForPlace(Math.max(aliveCount, 1));
+            r.status = "Em jogo";
+            r.exact = false;
+          }
+          map[key] = r;
+        });
+        return Object.keys(map).map(function (k) { return map[k]; })
+          .sort(function (a, b) { return (b.before + b.tonight) - (a.before + a.tonight) || b.wins - a.wins || b.seconds - a.seconds || b.thirds - a.thirds || a.name.localeCompare(b.name); });
+      }
+      function renderLiveRanking() {
+        var wrap = $("rankLive");
+        wrap.textContent = "";
+        var rows = liveRankingRows();
+        if (!rows) return;
+        var title = el("h3", "", "Classificação provisória — ao vivo");
+        title.style.margin = "16px 0 6px";
+        wrap.appendChild(title);
+        wrap.appendChild(el("p", "msg", "Pontos de hoje já garantidos: quem caiu tem o ponto fechado; quem está em jogo tem pelo menos o ponto da posição atual e pode subir. Vira oficial quando o responsável encerrar o jogo."));
+        rows.forEach(function (r, i) {
+          var row = el("div", "settle-row");
+          var head = el("div", "settle-head");
+          head.appendChild(el("span", "settle-place", (i + 1) + "º"));
+          head.appendChild(el("span", "settle-name", r.name));
+          row.appendChild(head);
+          var metrics = el("div", "settle-metrics");
+          function metric(label, value) {
+            var m = el("div", "settle-metric");
+            m.appendChild(el("span", "l", label));
+            m.appendChild(el("span", "v", value));
+            metrics.appendChild(m);
+          }
+          metric("Provisório", String(r.before + r.tonight));
+          metric("Hoje", "+" + r.tonight + (r.exact ? "" : " (mín.)"));
+          metric("Antes", String(r.before));
+          metric("Situação", r.status);
+          row.appendChild(metrics);
+          wrap.appendChild(row);
+        });
+      }
       function renderRanking() {
         var seasonInput = $("rankSeason");
         if (document.activeElement !== seasonInput) seasonInput.value = state.ranking.season;
@@ -1709,6 +1773,7 @@
           row.appendChild(metrics);
           wrap.appendChild(row);
         });
+        renderLiveRanking();
         $("btnFinalizeGame").disabled = !canEdit() || state.gameFinalized || !champion() || !state.ranking.active;
         $("btnRankActive").disabled = !canEdit();
         $("btnRankActive").textContent = state.ranking.active ? "Pausar ranking" : "Ativar ranking";
