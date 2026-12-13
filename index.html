@@ -728,8 +728,25 @@
             <div class="l">Pote total</div>
             <div class="v" id="potValue">R$ 0,00</div>
           </div>
+          <p class="msg" id="payoutInfo" aria-live="polite"></p>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0">
+            <button class="btn btn-ghost" id="btnPlacesMinus" type="button">− ganhador</button>
+            <button class="btn btn-ghost" id="btnPlacesPlus" type="button">+ ganhador</button>
+            <button class="btn btn-ghost" id="btnPlacesAuto" type="button">Automático pelo pote</button>
+          </div>
           <div id="prizes"></div>
           <p class="pct-warn" id="pctWarn"></p>
+          <div class="panel" style="margin-top:12px">
+            <h3 style="margin:0 0 6px">Bolha da mesa final — contra o JJ</h3>
+            <p class="msg" id="bubbleInfo" aria-live="polite"></p>
+            <label class="pct">Caixinha acumulada R$ <input id="bubbleFund" type="number" min="0" step="50" style="width:90px"></label>
+            <label class="pct">Sai do pote por jogo R$ <input id="bubbleContribution" type="number" min="10" step="10" style="width:80px"></label>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn btn-gold" id="btnBubbleWon" type="button">Bateu o JJ</button>
+              <button class="btn btn-ghost" id="btnBubbleLost" type="button">Não bateu</button>
+              <button class="btn btn-ghost" id="btnBubbleClear" type="button">Limpar resultado</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -739,6 +756,35 @@
           <p class="empty" id="emptySettle">Adicione jogadores para acompanhar o gasto individual e o acerto.</p>
           <div class="settle-list" id="settleList"></div>
           <p class="settle-note">Prêmio e saldo aparecem quando a colocação estiver definida: ao eliminar um jogador ou quando restar o campeão. Saldo = prêmio − total gasto.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-ranking">
+        <h2 id="h-ranking">♠ Ranking trimestral</h2>
+        <div class="panel">
+          <label class="pct">Temporada <input id="rankSeason" type="text" style="min-width:180px"></label>
+          <p class="msg" id="rankInfo" aria-live="polite"></p>
+          <div id="rankTable"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            <button class="btn btn-gold" id="btnFinalizeGame" type="button">Encerrar jogo e lançar pontos no ranking</button>
+            <button class="btn btn-ghost" id="btnCloseSeason" type="button">Fechar temporada</button>
+          </div>
+          <p class="msg" id="rankMsg" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-caixas">
+        <h2 id="h-caixas">♥ Caixas do grupo</h2>
+        <div class="panel">
+          <p class="msg" id="caixaInfo" aria-live="polite"></p>
+          <label class="pct">Caixa Poker — saldo R$ <input id="caixaBalance" type="number" step="10" style="width:100px"></label>
+          <label class="pct">Sai do pote por jogo R$ <input id="caixaContribution" type="number" min="0" step="10" style="width:90px"></label>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            <input id="expenseDesc" type="text" placeholder="Gasto (ex.: baralho novo)" style="flex:1;min-width:160px">
+            <input id="expenseAmount" type="number" min="0" step="5" placeholder="R$" style="width:90px">
+            <button class="btn btn-ghost" id="btnExpense" type="button">Lançar gasto</button>
+          </div>
+          <ul class="history-list" id="expenseList" style="margin-top:10px"></ul>
         </div>
       </section>
 
@@ -804,6 +850,14 @@
         nextId: 1,
         outCounter: 0,
         pcts: [50, 30, 20],
+        payoutPlaces: null,
+        payoutSplits: null,
+        lastFixed: 90,
+        bubble: { fund: 100, contribution: 50, playerId: null, result: null },
+        gameId: 1,
+        gameFinalized: false,
+        ranking: { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [] },
+        caixaPoker: { balance: 986, contribution: 150, expenses: [] },
         controller: { name: "", playerId: null },
         controlMode: false,
         transferred: false,
@@ -851,11 +905,31 @@
       }
       function applyLoadedState(data) {
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
-        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
+        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","ranking","caixaPoker","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
         keep.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
         if (!state.controller) state.controller = { name: "", playerId: null };
         if (!Array.isArray(state.history)) state.history = [];
         if (!Array.isArray(state.pcts) || state.pcts.length !== 3) state.pcts = [50,30,20];
+        if (state.payoutPlaces !== null && !(Number.isInteger(state.payoutPlaces) && state.payoutPlaces >= 2 && state.payoutPlaces <= 12)) state.payoutPlaces = null;
+        if (!state.payoutSplits || typeof state.payoutSplits !== "object") state.payoutSplits = {};
+        if (!(typeof state.lastFixed === "number" && state.lastFixed >= 0)) state.lastFixed = 90;
+        if (!state.bubble || typeof state.bubble !== "object") state.bubble = { fund: 100, contribution: 50, playerId: null, result: null };
+        if (!(Number.isInteger(state.gameId) && state.gameId >= 1)) state.gameId = 1;
+        state.gameFinalized = !!state.gameFinalized;
+        if (!state.ranking || typeof state.ranking !== "object") state.ranking = { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [] };
+        if (!Array.isArray(state.ranking.prizes) || state.ranking.prizes.length !== 6) state.ranking.prizes = [500, 400, 300, 200, 150, 150];
+        if (!(typeof state.ranking.fund === "number" && state.ranking.fund >= 0)) state.ranking.fund = 0;
+        if (!(Number.isInteger(state.ranking.gamesPlanned) && state.ranking.gamesPlanned >= 1)) state.ranking.gamesPlanned = 13;
+        if (!(Number.isInteger(state.ranking.gamesPlayed) && state.ranking.gamesPlayed >= 0)) state.ranking.gamesPlayed = 0;
+        if (!state.ranking.standings || typeof state.ranking.standings !== "object") state.ranking.standings = {};
+        if (!Array.isArray(state.ranking.history)) state.ranking.history = [];
+        if (!state.caixaPoker || typeof state.caixaPoker !== "object") state.caixaPoker = { balance: 986, contribution: 150, expenses: [] };
+        if (!(typeof state.caixaPoker.balance === "number")) state.caixaPoker.balance = 986;
+        if (!(typeof state.caixaPoker.contribution === "number" && state.caixaPoker.contribution >= 0)) state.caixaPoker.contribution = 150;
+        if (!Array.isArray(state.caixaPoker.expenses)) state.caixaPoker.expenses = [];
+        if (!(typeof state.bubble.fund === "number" && state.bubble.fund >= 0)) state.bubble.fund = (typeof state.bubble.prize === "number" && state.bubble.prize > 50) ? state.bubble.prize - 50 : 0;
+        if (!(typeof state.bubble.contribution === "number" && state.bubble.contribution > 0)) state.bubble.contribution = 50;
+        if (state.bubble.result !== "won" && state.bubble.result !== "lost") state.bubble.result = null;
         if (!state.lastUpdateAt && data.savedAt) state.lastUpdateAt = data.savedAt;
         // timer ancorado no relógio: desconta o tempo com a página fechada
         if (state.running && state.endAt) {
@@ -1374,7 +1448,9 @@
         rows.forEach(function (p) {
           var place = places[p.id] || null;
           var spent = playerSpent(p);
-          var prize = !place ? null : (place <= 3 ? pot * state.pcts[place - 1] / 100 : 0);
+          var prizesNow = computePrizes();
+          var prize = !place ? null : (place <= prizesNow.places ? prizesNow.amounts[place - 1] : 0);
+          if (state.bubble.result === "won" && bubblePlayer() && bubblePlayer().id === p.id) prize = (prize || 0) + bubblePrizeAtStake();
           var balance = prize == null ? null : prize - spent;
           var row = el("div", "settle-row");
           var head = el("div", "settle-head");
@@ -1397,53 +1473,254 @@
         });
       }
 
-      var prizeAmountEls = [];
+      var DEFAULT_SPLITS = {
+        2: [100], 3: [60, 40], 4: [50, 30, 20],
+        5: [45, 28, 17, 10], 6: [42, 26, 17, 9, 6],
+        7: [40, 25, 16, 9, 6, 4], 8: [38, 24, 15, 9, 6, 4, 4],
+        9: [36, 23, 14, 9, 6, 4, 4, 4], 10: [34, 22, 13, 9, 6, 5, 4, 4, 3],
+        11: [33, 21, 13, 9, 6, 5, 4, 4, 3, 2], 12: [32, 20, 13, 9, 6, 5, 4, 4, 3, 2, 2]
+      };
+      function autoPlaces(pot) {
+        if (pot <= 1000) return 5;
+        if (pot <= 1500) return 6;
+        if (pot <= 2000) return 7;
+        return 8;
+      }
+      function paidPlaces(pot) {
+        var n = state.payoutPlaces || autoPlaces(pot);
+        n = Math.max(1, Math.min(n, Math.max(state.players.length, 1)));
+        return n;
+      }
+      function splitFor(places) {
+        var saved = state.payoutSplits && state.payoutSplits[places];
+        if (Array.isArray(saved) && saved.length === Math.max(places - 1, 0)) return saved.slice();
+        return (DEFAULT_SPLITS[places] || DEFAULT_SPLITS[8]).slice(0, Math.max(places - 1, 0));
+      }
+      function bubblePlayer() {
+        var places = placements();
+        var found = null;
+        state.players.forEach(function (p) { if (places[p.id] === 10) found = p; });
+        return found;
+      }
+      function bubblePrizeAtStake() { return state.bubble.fund + state.bubble.contribution; }
+      function bubbleDeduction() {
+        return state.bubble.result ? state.bubble.contribution : 0;
+      }
+      function rankingTarget() { return state.ranking.prizes.reduce(function (a, b) { return a + (Number(b) || 0); }, 0); }
+      function rankingContribution() {
+        var gp = Math.max(state.ranking.gamesPlanned, 1);
+        return Math.round(rankingTarget() / gp * 100) / 100;
+      }
+      function potDeductions() {
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution();
+      }
+      function computePrizes() {
+        var pot = potTotal();
+        var places = paidPlaces(pot);
+        var distributable = Math.max(pot - potDeductions(), 0);
+        var last = Math.min(state.lastFixed, distributable);
+        var remainder = Math.max(distributable - last, 0);
+        var split = splitFor(places);
+        var sum = split.reduce(function (a, b) { return a + (Number(b) || 0); }, 0) || 1;
+        var amounts = [];
+        for (var i = 0; i < places; i++) {
+          if (i === places - 1) amounts.push(Math.round(last * 100) / 100);
+          else amounts.push(Math.round(remainder * (Number(split[i]) || 0) / sum * 100) / 100);
+        }
+        var total = amounts.reduce(function (a, b) { return a + b; }, 0);
+        if (amounts.length) amounts[0] = Math.round((amounts[0] + (distributable - total)) * 100) / 100;
+        return { pot: pot, places: places, amounts: amounts, split: split, sum: sum, distributable: distributable };
+      }
+      function setPlacesManual(n) {
+        state.payoutPlaces = Math.max(2, Math.min(12, n));
+        buildPrizes(); renderPrizes(); saveState();
+      }
       function buildPrizes() {
         var wrap = $("prizes");
         wrap.textContent = "";
-        prizeAmountEls = [];
-        var labels = ["1º lugar", "2º lugar", "3º lugar"];
-        labels.forEach(function (label, i) {
-          var row = el("div", "prize-row");
-          row.appendChild(el("span", "medal m" + (i + 1), String(i + 1)));
-          row.appendChild(el("span", "plabel", label));
-          var pct = el("label", "pct");
-          var input = document.createElement("input");
-          input.type = "number"; input.min = "0"; input.max = "100"; input.step = "1";
-          input.value = state.pcts[i];
-          input.setAttribute("aria-label", "Percentual do " + label);
-          input.disabled = !canEdit();
-          input.addEventListener("input", function () {
-            if (!canEdit()) return;
-            var v = parseFloat(input.value);
-            state.pcts[i] = isNaN(v) ? 0 : v;
-            renderPrizes(); saveState();
-          });
-          pct.appendChild(input);
-          pct.appendChild(document.createTextNode("%"));
-          row.appendChild(pct);
-          var amount = el("span", "amount", money.format(0));
-          prizeAmountEls.push(amount);
-          row.appendChild(amount);
-          wrap.appendChild(row);
-        });
+        var info = computePrizes();
+        var split = info.split;
+        for (var i = 0; i < info.places; i++) {
+          (function (i) {
+            var row = el("div", "prize-row");
+            row.appendChild(el("span", "medal m" + Math.min(i + 1, 3), String(i + 1)));
+            row.appendChild(el("span", "plabel", (i + 1) + "º lugar"));
+            if (i === info.places - 1) {
+              var fixed = el("label", "pct");
+              var finput = document.createElement("input");
+              finput.type = "number"; finput.min = "0"; finput.step = "10";
+              finput.value = state.lastFixed;
+              finput.setAttribute("aria-label", "Valor fixo do último lugar pago");
+              finput.disabled = !canEdit();
+              finput.addEventListener("input", function () {
+                if (!canEdit()) return;
+                var v = parseFloat(finput.value);
+                state.lastFixed = isNaN(v) || v < 0 ? 0 : v;
+                renderPrizes(); saveState();
+              });
+              fixed.appendChild(document.createTextNode("R$ "));
+              fixed.appendChild(finput);
+              row.appendChild(fixed);
+            } else {
+              var pct = el("label", "pct");
+              var input = document.createElement("input");
+              input.type = "number"; input.min = "0"; input.max = "100"; input.step = "1";
+              input.value = split[i];
+              input.setAttribute("aria-label", "Percentual do " + (i + 1) + "º lugar");
+              input.disabled = !canEdit();
+              input.addEventListener("input", function () {
+                if (!canEdit()) return;
+                var v = parseFloat(input.value);
+                var cur = splitFor(info.places);
+                cur[i] = isNaN(v) ? 0 : v;
+                state.payoutSplits[info.places] = cur;
+                renderPrizes(); saveState();
+              });
+              pct.appendChild(input);
+              pct.appendChild(document.createTextNode("%"));
+              row.appendChild(pct);
+            }
+            var amount = el("span", "amount", money.format(info.amounts[i] || 0));
+            amount.id = "prizeAmt" + i;
+            row.appendChild(amount);
+            wrap.appendChild(row);
+          })(i);
+        }
       }
       function renderPrizes() {
-        var pot = potTotal();
-        $("potValue").textContent = money.format(pot);
-        state.pcts.forEach(function (pct, i) {
-          prizeAmountEls[i].textContent = money.format(pot * pct / 100);
+        var info = computePrizes();
+        $("potValue").textContent = money.format(info.pot);
+        var auto = autoPlaces(info.pot);
+        $("payoutInfo").textContent = (state.payoutPlaces ?
+          "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
+          "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + " · Caixa Ranking " + money.format(rankingContribution()) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + ". Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
+        var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
+        if (needsRebuild) { buildPrizes(); info = computePrizes(); }
+        info.amounts.forEach(function (amt, i) {
+          var e = $("prizeAmt" + i);
+          if (e) e.textContent = money.format(amt);
         });
-        var sum = state.pcts.reduce(function (a, b) { return a + b; }, 0);
         var warn = $("pctWarn");
-        if (Math.abs(sum - 100) > 0.001) {
-          warn.textContent = "Os percentuais somam " + sum.toLocaleString("pt-BR") + "% — ajuste para fechar em 100%.";
+        if (Math.abs(info.sum - 100) > 0.001) {
+          warn.textContent = "Os percentuais somam " + info.sum.toLocaleString("pt-BR") + "% — o rateio é ajustado proporcionalmente pra fechar no pote.";
           warn.className = "pct-warn show";
-        } else {
-          warn.className = "pct-warn";
-        }
+        } else { warn.className = "pct-warn"; }
+        $("btnPlacesMinus").disabled = !canEdit();
+        $("btnPlacesPlus").disabled = !canEdit();
+        $("btnPlacesAuto").disabled = !canEdit() || !state.payoutPlaces;
+        renderBubble();
+        renderRanking();
+        renderCaixas();
         renderSettlement();
         renderSpentBoard();
+      }
+      function renderBubble() {
+        var bp = bubblePlayer();
+        var finput = $("bubbleFund"), cinput = $("bubbleContribution");
+        if (document.activeElement !== finput) finput.value = state.bubble.fund;
+        if (document.activeElement !== cinput) cinput.value = state.bubble.contribution;
+        finput.disabled = !canEdit(); cinput.disabled = !canEdit();
+        $("bubbleInfo").textContent = bp ?
+          ("Bolha da mesa final: " + bp.name + " (10º lugar) joga uma mão, sem fichas, contra o JJ. Caixinha: " + money.format(state.bubble.fund) + " acumulados + " + money.format(state.bubble.contribution) + " deste jogo = prêmio de " + money.format(bubblePrizeAtStake()) + "." +
+            (state.bubble.result === "won" ? " Resultado: bateu o JJ e levou a caixinha." : state.bubble.result === "lost" ? " Resultado: não bateu — a caixinha acumula pro próximo jogo." : " Aguardando o resultado da mão.")) :
+          ("Caixinha da bolha: " + money.format(state.bubble.fund) + " acumulados. Todo jogo, " + money.format(state.bubble.contribution) + " saem do pote pra caixinha; quem cair em 10º lugar joga contra o JJ valendo " + money.format(bubblePrizeAtStake()) + ".");
+        $("btnBubbleWon").disabled = !canEdit() || !bp;
+        $("btnBubbleLost").disabled = !canEdit() || !bp;
+        $("btnBubbleClear").disabled = !canEdit() || !state.bubble.result;
+      }
+
+      function pointsForPlace(place) {
+        if (place === 1) return 10;
+        if (place === 2) return 8;
+        if (place === 3) return 6;
+        if (place === 4) return 4;
+        if (place === 5) return 2;
+        return 1;
+      }
+      function rankingRows() {
+        return Object.keys(state.ranking.standings).map(function (k) { return state.ranking.standings[k]; })
+          .sort(function (a, b) { return b.points - a.points || b.wins - a.wins || b.seconds - a.seconds || b.thirds - a.thirds || a.name.localeCompare(b.name); });
+      }
+      function renderRanking() {
+        var seasonInput = $("rankSeason");
+        if (document.activeElement !== seasonInput) seasonInput.value = state.ranking.season;
+        seasonInput.disabled = !canEdit();
+        var target = rankingTarget();
+        var per = rankingContribution();
+        var remaining = Math.max(state.ranking.gamesPlanned - state.ranking.gamesPlayed, 0);
+        $("rankInfo").textContent = "Caixa Ranking: " + money.format(state.ranking.fund) + " de " + money.format(target) +
+          " · " + money.format(per) + " por jogo (" + money.format(target) + " ÷ " + state.ranking.gamesPlanned + " quartas-feiras)" +
+          " · jogos lançados: " + state.ranking.gamesPlayed + " de " + state.ranking.gamesPlanned + (remaining ? " · faltam " + remaining : "") +
+          ". Premiação do ranking: " + state.ranking.prizes.map(function (v, i) { return (i + 1) + "º " + money.format(v); }).join(" · ") + ".";
+        var wrap = $("rankTable");
+        wrap.textContent = "";
+        var rows = rankingRows();
+        if (!rows.length) { wrap.appendChild(el("p", "empty", "Nenhum jogo lançado nesta temporada ainda. Encerre um jogo pra lançar os pontos.")); }
+        rows.forEach(function (r, i) {
+          var row = el("div", "settle-row");
+          var head = el("div", "settle-head");
+          head.appendChild(el("span", "settle-place", (i + 1) + "º"));
+          head.appendChild(el("span", "settle-name", r.name));
+          row.appendChild(head);
+          var metrics = el("div", "settle-metrics");
+          function metric(label, value) {
+            var m = el("div", "settle-metric");
+            m.appendChild(el("span", "l", label));
+            m.appendChild(el("span", "v", value));
+            metrics.appendChild(m);
+          }
+          metric("Pontos", String(r.points));
+          metric("Vitórias", String(r.wins));
+          metric("Jogos", String(r.games));
+          metric("Prêmio atual", i < 6 ? money.format(state.ranking.prizes[i]) : "—");
+          row.appendChild(metrics);
+          wrap.appendChild(row);
+        });
+        $("btnFinalizeGame").disabled = !canEdit() || state.gameFinalized || !champion();
+        $("btnCloseSeason").disabled = !canEdit() || !rows.length;
+        $("rankMsg").textContent = state.gameFinalized ? "Este jogo já foi lançado no ranking." :
+          (champion() ? "Campeão definido: já dá pra encerrar o jogo e lançar os pontos." : "Os pontos são lançados quando o campeão estiver definido.");
+      }
+      function renderCaixas() {
+        var b = $("caixaBalance"), c = $("caixaContribution");
+        if (document.activeElement !== b) b.value = state.caixaPoker.balance;
+        if (document.activeElement !== c) c.value = state.caixaPoker.contribution;
+        b.disabled = !canEdit(); c.disabled = !canEdit();
+        $("caixaInfo").textContent = "Caixa Poker: " + money.format(state.caixaPoker.balance) + " (baralhos, manutenção das mesas). Entram " + money.format(state.caixaPoker.contribution) + " por jogo, saindo do pote. Desafio JJ: " + money.format(state.bubble.fund) + " acumulados, valendo " + money.format(bubblePrizeAtStake()) + " neste jogo.";
+        var list = $("expenseList");
+        list.textContent = "";
+        state.caixaPoker.expenses.slice().reverse().forEach(function (e) {
+          list.appendChild(el("li", "", new Date(e.ts).toLocaleDateString("pt-BR") + " — " + e.desc + ": −" + money.format(e.amount)));
+        });
+        $("btnExpense").disabled = !canEdit();
+      }
+      function finalizeGame() {
+        if (!canEdit() || state.gameFinalized || !champion()) return;
+        var places = placements();
+        state.players.forEach(function (p) {
+          if (p.buyin === "none") return;
+          var place = places[p.id];
+          if (!place) return;
+          var key = p.name.trim().toLowerCase();
+          var r = state.ranking.standings[key] || { name: p.name, points: 0, wins: 0, seconds: 0, thirds: 0, games: 0 };
+          r.name = p.name;
+          r.points += pointsForPlace(place);
+          r.games += 1;
+          if (place === 1) r.wins += 1;
+          if (place === 2) r.seconds += 1;
+          if (place === 3) r.thirds += 1;
+          state.ranking.standings[key] = r;
+        });
+        state.ranking.fund += rankingContribution();
+        state.ranking.gamesPlayed += 1;
+        state.caixaPoker.balance += state.caixaPoker.contribution;
+        if (state.bubble.result === "won") state.bubble.fund = 0;
+        else if (state.bubble.result === "lost") state.bubble.fund += state.bubble.contribution;
+        state.gameFinalized = true;
+        logHistory("ranking", "Jogo encerrado: pontos lançados no ranking (" + state.ranking.season + "). Caixa Ranking +" + money.format(rankingContribution()) + ", Caixa Poker +" + money.format(state.caixaPoker.contribution) + ".");
+        refreshAll();
       }
 
       /* ================= quanto cada um já gastou / atualização pro grupo ================= */
@@ -1532,7 +1809,9 @@
           lines.push("*Acerto final (gasto · prêmio · saldo):*");
           spentRows().forEach(function (r) {
             var spent = playerSpent(r.pl);
-            var prize = r.place && r.place <= 3 ? pot * state.pcts[r.place - 1] / 100 : 0;
+            var _pr = computePrizes();
+            var prize = r.place && r.place <= _pr.places ? _pr.amounts[r.place - 1] : 0;
+            if (state.bubble.result === "won" && bubblePlayer() && bubblePlayer().id === r.pl.id) prize += bubblePrizeAtStake();
             lines.push("• " + r.place + "º " + r.pl.name + ": gastou " + money.format(spent) +
               " · prêmio " + money.format(prize) + " · saldo " + money.format(prize - spent));
           });
@@ -1861,6 +2140,36 @@
             (state.lastUpdateAt ? " · atualizado às " + fmtTime(state.lastUpdateAt) : "");
         } else box.hidden = true;
       }
+      $("btnPlacesMinus").addEventListener("click", function () { if (canEdit()) setPlacesManual(computePrizes().places - 1); });
+      $("btnPlacesPlus").addEventListener("click", function () { if (canEdit()) setPlacesManual(computePrizes().places + 1); });
+      $("btnPlacesAuto").addEventListener("click", function () { if (!canEdit()) return; state.payoutPlaces = null; buildPrizes(); renderPrizes(); saveState(); });
+      $("bubbleFund").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.fund = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("bubbleContribution").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.contribution = isNaN(v) || v <= 0 ? 50 : v; renderPrizes(); saveState(); });
+      $("btnBubbleWon").addEventListener("click", function () { if (!canEdit() || !bubblePlayer()) return; state.bubble.result = "won"; state.bubble.playerId = bubblePlayer().id; logHistory("bolha", "Bolha da mesa final: " + bubblePlayer().name + " bateu o JJ e levou a caixinha de " + money.format(bubblePrizeAtStake()) + "."); buildPrizes(); renderPrizes(); saveState(); });
+      $("btnBubbleLost").addEventListener("click", function () { if (!canEdit() || !bubblePlayer()) return; state.bubble.result = "lost"; state.bubble.playerId = bubblePlayer().id; logHistory("bolha", "Bolha da mesa final: " + bubblePlayer().name + " não bateu o JJ. " + money.format(state.bubble.contribution) + " do pote foram pra caixinha, que acumula pro próximo jogo."); buildPrizes(); renderPrizes(); saveState(); });
+      $("btnBubbleClear").addEventListener("click", function () { if (!canEdit()) return; state.bubble.result = null; state.bubble.playerId = null; buildPrizes(); renderPrizes(); saveState(); });
+      $("rankSeason").addEventListener("input", function () { if (!canEdit()) return; state.ranking.season = this.value; saveState(); });
+      $("btnFinalizeGame").addEventListener("click", finalizeGame);
+      $("btnCloseSeason").addEventListener("click", function () {
+        if (!canEdit()) return;
+        state.ranking.history.push({ season: state.ranking.season, fund: state.ranking.fund, gamesPlayed: state.ranking.gamesPlayed, standings: rankingRows(), closedAt: Date.now() });
+        logHistory("ranking", "Temporada fechada: " + state.ranking.season + ".");
+        state.ranking.standings = {}; state.ranking.fund = 0; state.ranking.gamesPlayed = 0;
+        refreshAll();
+      });
+      $("caixaBalance").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.caixaPoker.balance = isNaN(v) ? 0 : v; renderCaixas(); saveState(); });
+      $("caixaContribution").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.caixaPoker.contribution = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("btnExpense").addEventListener("click", function () {
+        if (!canEdit()) return;
+        var desc = $("expenseDesc").value.trim();
+        var amount = parseFloat($("expenseAmount").value);
+        if (!desc || isNaN(amount) || amount <= 0) return;
+        state.caixaPoker.balance -= amount;
+        state.caixaPoker.expenses.push({ id: Date.now(), desc: desc, amount: amount, ts: Date.now() });
+        logHistory("caixa", "Caixa Poker: gasto de " + money.format(amount) + " — " + desc + ".");
+        $("expenseDesc").value = ""; $("expenseAmount").value = "";
+        refreshAll();
+      });
       $("btnUndo").addEventListener("click", function () {
         if (!canEdit()) return;
         if (!undoArmed) {
