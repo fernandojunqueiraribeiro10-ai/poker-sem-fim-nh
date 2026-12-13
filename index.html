@@ -763,6 +763,7 @@
           <div id="rankLive"></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
             <button class="btn btn-gold" id="btnFinalizeGame" type="button">Encerrar jogo e lançar pontos no ranking</button>
+            <button class="btn btn-ghost" id="btnUndoFinalize" type="button">Desfazer encerramento</button>
             <button class="btn btn-ghost" id="btnCloseSeason" type="button">Fechar temporada</button>
             <button class="btn btn-ghost" id="btnRankActive" type="button">Ativar ranking</button>
           </div>
@@ -865,6 +866,7 @@
         bubble: { fund: 0, contribution: 50, playerId: null, result: null },
         gameId: 1,
         gameFinalized: false,
+        finalizeSnapshot: null,
         ranking: { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [], active: false },
         caixaPoker: { balance: 0, contribution: 70, expenses: [] },
         dealer: { name: "", amount: 30 },
@@ -917,7 +919,7 @@
       }
       function applyLoadedState(data) {
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
-        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","ranking","caixaPoker","caixasZeroed20261213","dealer","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
+        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","finalizeSnapshot","ranking","caixaPoker","caixasZeroed20261213","dealer","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
         keep.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
         if (!state.controller) state.controller = { name: "", playerId: null };
         if (!Array.isArray(state.history)) state.history = [];
@@ -928,6 +930,7 @@
         if (!state.bubble || typeof state.bubble !== "object") state.bubble = { fund: 0, contribution: 50, playerId: null, result: null };
         if (!(Number.isInteger(state.gameId) && state.gameId >= 1)) state.gameId = 1;
         state.gameFinalized = !!state.gameFinalized;
+        if (!state.finalizeSnapshot || typeof state.finalizeSnapshot !== "object") state.finalizeSnapshot = null;
         if (!state.ranking || typeof state.ranking !== "object") state.ranking = { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [], active: false };
         state.ranking.active = !!state.ranking.active;
         if (!Array.isArray(state.ranking.prizes) || state.ranking.prizes.length !== 6) state.ranking.prizes = [500, 400, 300, 200, 150, 150];
@@ -1230,9 +1233,9 @@
       }
 
       /* ================= jogadores ================= */
-      function alivePlayers() { return state.players.filter(function (p) { return !p.out; }); }
+      function alivePlayers() { return state.players.filter(function (p) { return p.buyin > 0 && !p.out; }); }
       function outPlayers() {
-        return state.players.filter(function (p) { return p.out; })
+        return state.players.filter(function (p) { return p.buyin > 0 && p.out; })
           .sort(function (a, b) { return a.outSeq - b.outSeq; });
       }
 
@@ -1458,8 +1461,8 @@
       function placements() {
         var map = {};
         var out = outPlayers();
-        out.forEach(function (p, idx) { map[p.id] = state.players.length - idx; });
         var alive = alivePlayers();
+        out.forEach(function (p, idx) { map[p.id] = alive.length + out.length - idx; });
         if (alive.length === 1 && out.length > 0) map[alive[0].id] = 1;
         return map;
       }
@@ -1537,6 +1540,11 @@
         return state.bubble.result ? state.bubble.contribution : 0;
       }
       function rankingTarget() { return state.ranking.prizes.reduce(function (a, b) { return a + (Number(b) || 0); }, 0); }
+      function rankingContributionDisplay() {
+        if (typeof state.ranking.contributionOverride === "number") return state.ranking.contributionOverride;
+        var gp2 = Math.max(state.ranking.gamesPlanned, 1);
+        return Math.round(rankingTarget() / gp2 * 100) / 100;
+      }
       function rankingContribution() {
         if (!state.ranking.active) return 0;
         if (typeof state.ranking.contributionOverride === "number") return state.ranking.contributionOverride;
@@ -1743,10 +1751,10 @@
         if (document.activeElement !== seasonInput) seasonInput.value = state.ranking.season;
         seasonInput.disabled = !canEdit();
         var target = rankingTarget();
-        var per = rankingContribution();
+        var per = rankingContributionDisplay();
         var remaining = Math.max(state.ranking.gamesPlanned - state.ranking.gamesPlayed, 0);
         $("rankInfo").textContent = (state.ranking.active ? "" : "Ranking ainda não ativado — começa em janeiro de 2027. Ative no primeiro jogo da temporada. ") + "Caixa Ranking: " + money.format(state.ranking.fund) + " de " + money.format(target) +
-          " · " + money.format(per) + " por jogo" + (typeof state.ranking.contributionOverride === "number" ? " (valor fixo; " + state.ranking.gamesPlanned + " jogos juntam " + money.format(per * state.ranking.gamesPlanned) + ")" : " (" + money.format(target) + " ÷ " + state.ranking.gamesPlanned + " quartas-feiras)") +
+          " · " + money.format(per) + (state.ranking.active ? " por jogo" : " por jogo quando ativar") + (typeof state.ranking.contributionOverride === "number" ? " (valor fixo; " + state.ranking.gamesPlanned + " jogos juntam " + money.format(per * state.ranking.gamesPlanned) + ")" : " (" + money.format(target) + " ÷ " + state.ranking.gamesPlanned + " quartas-feiras)") +
           " · jogos lançados: " + state.ranking.gamesPlayed + " de " + state.ranking.gamesPlanned + (remaining ? " · faltam " + remaining : "") +
           ". Premiação do ranking: " + state.ranking.prizes.map(function (v, i) { return (i + 1) + "º " + money.format(v); }).join(" · ") + ".";
         var wrap = $("rankTable");
@@ -1774,11 +1782,14 @@
           wrap.appendChild(row);
         });
         renderLiveRanking();
-        $("btnFinalizeGame").disabled = !canEdit() || state.gameFinalized || !champion() || !state.ranking.active;
+        $("btnFinalizeGame").disabled = !canEdit() || state.gameFinalized || !champion();
+        $("btnFinalizeGame").textContent = state.ranking.active ? "Encerrar jogo e lançar pontos no ranking" : "Encerrar jogo (só caixas e JJ)";
+        $("btnUndoFinalize").disabled = !canEdit() || !state.gameFinalized || !state.finalizeSnapshot;
         $("btnRankActive").disabled = !canEdit();
         $("btnRankActive").textContent = state.ranking.active ? "Pausar ranking" : "Ativar ranking";
         $("btnCloseSeason").disabled = !canEdit() || !rows.length;
-        $("rankMsg").textContent = !state.ranking.active ? "Ranking inativo: este jogo não lança pontos nem tira da Caixa Ranking." : state.gameFinalized ? "Este jogo já foi lançado no ranking." :
+        $("rankMsg").textContent = state.gameFinalized ? "Este jogo já foi encerrado. Se foi teste ou erro, use Desfazer encerramento para voltar atrás." :
+          !state.ranking.active ? (champion() ? "Ranking inativo: campeão definido — dá pra encerrar o jogo só creditando a Caixa Poker e resolvendo o Desafio JJ, sem lançar pontos." : "Ranking inativo: este jogo não lança pontos nem tira da Caixa Ranking. Ao encerrar, só credita a Caixa Poker e resolve o Desafio JJ.") :
           (champion() ? "Campeão definido: já dá pra encerrar o jogo e lançar os pontos." : "Os pontos são lançados quando o campeão estiver definido.");
       }
       function renderCaixas() {
@@ -1816,9 +1827,14 @@
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
+        state.finalizeSnapshot = JSON.parse(JSON.stringify({
+          standings: state.ranking.standings, fund: state.ranking.fund, gamesPlayed: state.ranking.gamesPlayed,
+          caixaBalance: state.caixaPoker.balance, bubbleFund: state.bubble.fund, rankingActive: state.ranking.active
+        }));
+        var rankingWasActive = state.ranking.active;
         var places = placements();
-        state.players.forEach(function (p) {
-          if (p.buyin === "none") return;
+        if (rankingWasActive) state.players.forEach(function (p) {
+          if (!(p.buyin > 0)) return;
           var place = places[p.id];
           if (!place) return;
           var key = p.name.trim().toLowerCase();
@@ -1831,13 +1847,32 @@
           if (place === 3) r.thirds += 1;
           state.ranking.standings[key] = r;
         });
-        state.ranking.fund += rankingContribution();
-        state.ranking.gamesPlayed += 1;
+        if (rankingWasActive) {
+          state.ranking.fund += rankingContribution();
+          state.ranking.gamesPlayed += 1;
+        }
         state.caixaPoker.balance += state.caixaPoker.contribution;
         if (state.bubble.result === "won") state.bubble.fund = 0;
         else if (state.bubble.result === "lost") state.bubble.fund += state.bubble.contribution;
         state.gameFinalized = true;
-        logHistory("ranking", "Jogo encerrado: pontos lançados no ranking (" + state.ranking.season + "). Caixa Ranking +" + money.format(rankingContribution()) + ", Caixa Poker +" + money.format(state.caixaPoker.contribution) + ".");
+        if (rankingWasActive) {
+          logHistory("ranking", "Jogo encerrado: pontos lançados no ranking (" + state.ranking.season + "). Caixa Ranking +" + money.format(rankingContribution()) + ", Caixa Poker +" + money.format(state.caixaPoker.contribution) + ".");
+        } else {
+          logHistory("ranking", "Jogo encerrado sem ranking (inativo): nenhum ponto lançado. Caixa Poker +" + money.format(state.caixaPoker.contribution) + " e Desafio JJ resolvido.");
+        }
+        refreshAll();
+      }
+      function undoFinalizeGame() {
+        if (!canEdit() || !state.gameFinalized || !state.finalizeSnapshot) return;
+        var snap = state.finalizeSnapshot;
+        state.ranking.standings = snap.standings || {};
+        state.ranking.fund = snap.fund || 0;
+        state.ranking.gamesPlayed = snap.gamesPlayed || 0;
+        state.caixaPoker.balance = snap.caixaBalance || 0;
+        state.bubble.fund = snap.bubbleFund || 0;
+        state.gameFinalized = false;
+        state.finalizeSnapshot = null;
+        logHistory("ranking", "Encerramento desfeito: pontos, caixas e Desafio JJ voltaram ao estado de antes do encerramento.");
         refreshAll();
       }
 
@@ -2268,6 +2303,7 @@
       $("btnBubbleClear").addEventListener("click", function () { if (!canEdit()) return; state.bubble.result = null; state.bubble.playerId = null; buildPrizes(); renderPrizes(); saveState(); });
       $("rankSeason").addEventListener("input", function () { if (!canEdit()) return; state.ranking.season = this.value; saveState(); });
       $("btnFinalizeGame").addEventListener("click", finalizeGame);
+      $("btnUndoFinalize").addEventListener("click", undoFinalizeGame);
       $("btnRankActive").addEventListener("click", function () { if (!canEdit()) return; state.ranking.active = !state.ranking.active; logHistory("ranking", state.ranking.active ? "Ranking ativado (" + state.ranking.season + ")." : "Ranking pausado."); refreshAll(); });
       $("btnCloseSeason").addEventListener("click", function () {
         if (!canEdit()) return;
@@ -2360,6 +2396,15 @@
         btn.className = "btn-reset";
         state.levelIndex = 0;
         state.secondsLeft = LEVEL_SECONDS;
+        state.gameFinalized = false;
+        state.finalizeSnapshot = null;
+        state.gameId = (state.gameId || 1) + 1;
+        state.bubble.result = null;
+        state.bubble.playerId = null;
+        state.nightPaymentsDone = false;
+        state.dealer.name = "";
+        state.cook.name = "";
+        state.payoutPlaces = null;
         state.running = false;
         state.breakFinished = false;
         state.outCounter = 0;
