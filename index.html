@@ -2189,8 +2189,9 @@
       function applyRemoteTournament(envState, ts) {
         applyingRemote = true;
         try {
+          var keepControl = live.role === "controller" && state.controlMode;
           applyLoadedState(envState);
-          state.controlMode = false; state.transferred = false;
+          state.controlMode = keepControl; state.transferred = false;
           if (ts) state.lastUpdateAt = ts;
           buildPrizes(); renderTimer(); refreshAll();
         } finally { applyingRemote = false; }
@@ -2239,6 +2240,11 @@
             live.role = "viewer"; live.privateJwk = null;
           }
           saveLive();
+          if (wasController && ownPub && env.controller.pub === ownPub) {
+            // eco da própria publicação: não reaplica o estado (isso desligava o modo controle)
+            renderLive();
+            return;
+          }
           applyRemoteTournament(env.state, env.ts);
           if (demoted) {
             state.transferred = true; state.controlMode = false;
