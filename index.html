@@ -786,11 +786,12 @@
             <button class="btn btn-ghost" id="btnExpense" type="button">Lançar gasto</button>
           </div>
           <div style="margin-top:12px">
-            <label class="pct">Dealer/Cozinheiro da noite <input id="dealerName" type="text" placeholder="Nome dele" style="min-width:140px"></label>
+            <label class="pct">Dealer da noite <input id="dealerName" type="text" placeholder="Nome do dealer" style="min-width:140px"></label>
+            <label class="pct">R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
           </div>
           <div style="margin-top:8px">
-            <label class="pct">Dealer R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
-            <label class="pct">Cozinha R$ <input id="cookAmount" type="number" min="0" step="5" style="width:80px"></label>
+            <label class="pct">Cozinheiro da noite <input id="cookName" type="text" placeholder="Nome do cozinheiro" style="min-width:140px"></label>
+            <label class="pct">R$ <input id="cookAmount" type="number" min="0" step="5" style="width:80px"></label>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
             <button class="btn btn-gold" id="btnNightPayments" type="button">Registrar pagamentos da noite</button>
@@ -1722,15 +1723,16 @@
           list.appendChild(el("li", "", new Date(e.ts).toLocaleDateString("pt-BR") + " — " + e.desc + ": −" + money.format(e.amount)));
         });
         $("btnExpense").disabled = !canEdit();
-        var dn = $("dealerName"), da = $("dealerAmount"), ca = $("cookAmount");
+        var dn = $("dealerName"), da = $("dealerAmount"), cn = $("cookName"), ca = $("cookAmount");
         if (document.activeElement !== dn) dn.value = state.dealer.name;
         if (document.activeElement !== da) da.value = state.dealer.amount;
+        if (document.activeElement !== cn) cn.value = state.cook.name;
         if (document.activeElement !== ca) ca.value = state.cook.amount;
-        dn.disabled = da.disabled = ca.disabled = !canEdit();
+        dn.disabled = da.disabled = cn.disabled = ca.disabled = !canEdit();
         $("btnNightPayments").disabled = !canEdit() || state.nightPaymentsDone;
         $("nightPayInfo").textContent = state.nightPaymentsDone ?
-          "Pagamento da noite registrado no nome de " + (state.dealer.name || "—") + ": " + money.format(state.dealer.amount + state.cook.amount) + " (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + ")." :
-          "O dealer/cozinheiro recebe direto no nome dele: " + money.format(state.dealer.amount + state.cook.amount) + " do pote (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + "). Registre o pagamento no fim da noite.";
+          "Pagamentos da noite registrados: dealer " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
+          "Dealer e cozinheiro são pessoas diferentes: cada um recebe direto no seu nome, " + money.format(state.dealer.amount) + " + " + money.format(state.cook.amount) + " do pote. Registre os pagamentos no fim da noite.";
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
@@ -2207,13 +2209,14 @@
         $("expenseDesc").value = ""; $("expenseAmount").value = "";
         refreshAll();
       });
-      $("dealerName").addEventListener("input", function () { if (!canEdit()) return; state.dealer.name = this.value; state.cook.name = this.value; saveState(); });
+      $("dealerName").addEventListener("input", function () { if (!canEdit()) return; state.dealer.name = this.value; saveState(); });
+      $("cookName").addEventListener("input", function () { if (!canEdit()) return; state.cook.name = this.value; saveState(); });
       $("dealerAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("cookAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.cook.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("btnNightPayments").addEventListener("click", function () {
         if (!canEdit() || state.nightPaymentsDone) return;
         state.nightPaymentsDone = true;
-        logHistory("pagamentos", "Pagamento da noite no nome de " + (state.dealer.name || "—") + ": " + money.format(state.dealer.amount + state.cook.amount) + " (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + "), saíram do pote.");
+        logHistory("pagamentos", "Pagamentos da noite: dealer " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome (saíram do pote).");
         refreshAll();
       });
       $("btnUndo").addEventListener("click", function () {
