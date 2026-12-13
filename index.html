@@ -642,6 +642,7 @@
             <button class="btn" id="btnMinus" type="button">−1 min</button>
             <button class="btn" id="btnPlus" type="button">+1 min</button>
             <button class="btn" id="btnRestartLevel" type="button">Reiniciar nível</button>
+            <button class="btn" id="btnTestSound" type="button">🔔 Testar som</button>
           </div>
           <div class="status-row">
             <div class="status waiting" id="addonStatus">
@@ -1039,10 +1040,19 @@
         try {
           unlockAudio();
           if (!audioCtx) return;
-          if (audioCtx.state === "suspended") audioCtx.resume().then(scheduleBeeps);
-          else scheduleBeeps();
+          if (audioCtx.state === "suspended") {
+            var done = false;
+            audioCtx.resume().then(function () { if (!done) { done = true; scheduleBeeps(); } }).catch(function () {});
+            setTimeout(function () { if (!done && audioCtx.state === "running") { done = true; scheduleBeeps(); } }, 300);
+          } else scheduleBeeps();
         } catch (e) { /* sem som, sem problema */ }
       }
+      // O navegador só libera o som após um toque do usuário: destrava o áudio
+      // em qualquer toque/clique na página e retoma ao voltar para a aba.
+      ["pointerdown", "touchend", "click"].forEach(function (ev) {
+        document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+      });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) unlockAudio(); });
 
       function renderTimer() {
         var cur = entryAt(state.levelIndex);
@@ -1159,6 +1169,7 @@
       setInterval(tick, 200);
       setInterval(function () { if (state.running) saveState(); }, 5000);
 
+      $("btnTestSound").addEventListener("click", function () { beep(); });
       $("btnPlay").addEventListener("click", function () {
         if (!canEdit()) return;
         if (state.running) {
