@@ -785,6 +785,17 @@
             <input id="expenseAmount" type="number" min="0" step="5" placeholder="R$" style="width:90px">
             <button class="btn btn-ghost" id="btnExpense" type="button">Lançar gasto</button>
           </div>
+          <div style="margin-top:12px">
+            <label class="pct">Dealer/Cozinheiro da noite <input id="dealerName" type="text" placeholder="Nome dele" style="min-width:140px"></label>
+          </div>
+          <div style="margin-top:8px">
+            <label class="pct">Dealer R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
+            <label class="pct">Cozinha R$ <input id="cookAmount" type="number" min="0" step="5" style="width:80px"></label>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            <button class="btn btn-gold" id="btnNightPayments" type="button">Registrar pagamentos da noite</button>
+          </div>
+          <p class="msg" id="nightPayInfo" aria-live="polite"></p>
           <ul class="history-list" id="expenseList" style="margin-top:10px"></ul>
         </div>
       </section>
@@ -858,7 +869,10 @@
         gameId: 1,
         gameFinalized: false,
         ranking: { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [], active: false },
-        caixaPoker: { balance: 0, contribution: 150, expenses: [] },
+        caixaPoker: { balance: 0, contribution: 70, expenses: [] },
+        dealer: { name: "", amount: 30 },
+        cook: { name: "", amount: 30 },
+        nightPaymentsDone: false,
         controller: { name: "", playerId: null },
         controlMode: false,
         transferred: false,
@@ -906,7 +920,7 @@
       }
       function applyLoadedState(data) {
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
-        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","ranking","caixaPoker","caixasZeroed20261213","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
+        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","ranking","caixaPoker","caixasZeroed20261213","dealer","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
         keep.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
         if (!state.controller) state.controller = { name: "", playerId: null };
         if (!Array.isArray(state.history)) state.history = [];
@@ -925,7 +939,13 @@
         if (!(Number.isInteger(state.ranking.gamesPlayed) && state.ranking.gamesPlayed >= 0)) state.ranking.gamesPlayed = 0;
         if (!state.ranking.standings || typeof state.ranking.standings !== "object") state.ranking.standings = {};
         if (!Array.isArray(state.ranking.history)) state.ranking.history = [];
-        if (!state.caixaPoker || typeof state.caixaPoker !== "object") state.caixaPoker = { balance: 0, contribution: 150, expenses: [] };
+        if (!state.caixaPoker || typeof state.caixaPoker !== "object") state.caixaPoker = { balance: 0, contribution: 70, expenses: [] };
+        if (!state.dealer || typeof state.dealer !== "object") state.dealer = { name: "", amount: 30 };
+        if (!state.cook || typeof state.cook !== "object") state.cook = { name: "", amount: 30 };
+        if (!(typeof state.dealer.amount === "number" && state.dealer.amount >= 0)) state.dealer.amount = 30;
+        if (!(typeof state.cook.amount === "number" && state.cook.amount >= 0)) state.cook.amount = 30;
+        state.nightPaymentsDone = !!state.nightPaymentsDone;
+        if (!state.deductionsV2) { state.caixaPoker.contribution = 70; state.ranking.contributionOverride = 130; state.deductionsV2 = true; }
         if (!(typeof state.caixaPoker.balance === "number")) state.caixaPoker.balance = 0;
         if (!(typeof state.caixaPoker.contribution === "number" && state.caixaPoker.contribution >= 0)) state.caixaPoker.contribution = 150;
         if (!Array.isArray(state.caixaPoker.expenses)) state.caixaPoker.expenses = [];
@@ -1512,11 +1532,12 @@
       function rankingTarget() { return state.ranking.prizes.reduce(function (a, b) { return a + (Number(b) || 0); }, 0); }
       function rankingContribution() {
         if (!state.ranking.active) return 0;
+        if (typeof state.ranking.contributionOverride === "number") return state.ranking.contributionOverride;
         var gp = Math.max(state.ranking.gamesPlanned, 1);
         return Math.round(rankingTarget() / gp * 100) / 100;
       }
       function potDeductions() {
-        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution();
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + state.cook.amount;
       }
       function computePrizes() {
         var pot = potTotal();
@@ -1598,7 +1619,7 @@
         $("payoutInfo").textContent = (state.payoutPlaces ?
           "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
           "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
-          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Caixa Ranking " + money.format(rankingContribution()) : "") + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + ". Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealer " + money.format(state.dealer.amount) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
           (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
         var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
         if (needsRebuild) { buildPrizes(); info = computePrizes(); }
@@ -1655,7 +1676,7 @@
         var per = rankingContribution();
         var remaining = Math.max(state.ranking.gamesPlanned - state.ranking.gamesPlayed, 0);
         $("rankInfo").textContent = (state.ranking.active ? "" : "Ranking ainda não ativado — começa em janeiro de 2027. Ative no primeiro jogo da temporada. ") + "Caixa Ranking: " + money.format(state.ranking.fund) + " de " + money.format(target) +
-          " · " + money.format(per) + " por jogo (" + money.format(target) + " ÷ " + state.ranking.gamesPlanned + " quartas-feiras)" +
+          " · " + money.format(per) + " por jogo" + (typeof state.ranking.contributionOverride === "number" ? " (valor fixo; " + state.ranking.gamesPlanned + " jogos juntam " + money.format(per * state.ranking.gamesPlanned) + ")" : " (" + money.format(target) + " ÷ " + state.ranking.gamesPlanned + " quartas-feiras)") +
           " · jogos lançados: " + state.ranking.gamesPlayed + " de " + state.ranking.gamesPlanned + (remaining ? " · faltam " + remaining : "") +
           ". Premiação do ranking: " + state.ranking.prizes.map(function (v, i) { return (i + 1) + "º " + money.format(v); }).join(" · ") + ".";
         var wrap = $("rankTable");
@@ -1701,6 +1722,15 @@
           list.appendChild(el("li", "", new Date(e.ts).toLocaleDateString("pt-BR") + " — " + e.desc + ": −" + money.format(e.amount)));
         });
         $("btnExpense").disabled = !canEdit();
+        var dn = $("dealerName"), da = $("dealerAmount"), ca = $("cookAmount");
+        if (document.activeElement !== dn) dn.value = state.dealer.name;
+        if (document.activeElement !== da) da.value = state.dealer.amount;
+        if (document.activeElement !== ca) ca.value = state.cook.amount;
+        dn.disabled = da.disabled = ca.disabled = !canEdit();
+        $("btnNightPayments").disabled = !canEdit() || state.nightPaymentsDone;
+        $("nightPayInfo").textContent = state.nightPaymentsDone ?
+          "Pagamento da noite registrado no nome de " + (state.dealer.name || "—") + ": " + money.format(state.dealer.amount + state.cook.amount) + " (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + ")." :
+          "O dealer/cozinheiro recebe direto no nome dele: " + money.format(state.dealer.amount + state.cook.amount) + " do pote (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + "). Registre o pagamento no fim da noite.";
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
@@ -2175,6 +2205,15 @@
         state.caixaPoker.expenses.push({ id: Date.now(), desc: desc, amount: amount, ts: Date.now() });
         logHistory("caixa", "Caixa Poker: gasto de " + money.format(amount) + " — " + desc + ".");
         $("expenseDesc").value = ""; $("expenseAmount").value = "";
+        refreshAll();
+      });
+      $("dealerName").addEventListener("input", function () { if (!canEdit()) return; state.dealer.name = this.value; state.cook.name = this.value; saveState(); });
+      $("dealerAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("cookAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.cook.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("btnNightPayments").addEventListener("click", function () {
+        if (!canEdit() || state.nightPaymentsDone) return;
+        state.nightPaymentsDone = true;
+        logHistory("pagamentos", "Pagamento da noite no nome de " + (state.dealer.name || "—") + ": " + money.format(state.dealer.amount + state.cook.amount) + " (dealer " + money.format(state.dealer.amount) + " + cozinha " + money.format(state.cook.amount) + "), saíram do pote.");
         refreshAll();
       });
       $("btnUndo").addEventListener("click", function () {
