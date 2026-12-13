@@ -170,7 +170,7 @@
       .buyin-state { font-size: 14px; font-weight: 700; }
       .buyin-state.paid { color: #6fd598; }
       .buyin-state.pending { color: #ffb3b9; }
-      .buyin-options { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+      .buyin-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 12px; }
       .btn-buyin {
         border-radius: 12px; padding: 10px 6px; min-height: 58px;
         border: 1px solid var(--line); background: rgba(0,0,0,0.22);
@@ -666,12 +666,6 @@
             <div class="when">Stack inicial</div>
           </div>
           <div class="rule">
-            <div class="name">Buy-in duplo</div>
-            <div class="price">R$ 60,00</div>
-            <div class="chips">45.000 fichas</div>
-            <div class="when">Entrada dupla</div>
-          </div>
-          <div class="rule">
             <div class="name">Rebuy simples</div>
             <div class="price">R$ 30,00</div>
             <div class="chips">20.000 fichas</div>
@@ -708,7 +702,7 @@
             <input id="playerName" type="text" placeholder="Nome do jogador" autocomplete="off" maxlength="40" aria-label="Nome do jogador" />
             <button class="btn-add" type="submit">Adicionar</button>
           </form>
-          <p class="players-note">Jogador novo entra sem buy-in. Escolha sem buy-in, simples ou duplo e lance rebuys, add-on e rebuy quádruplo no cartão de cada um. Buy-in duplo: R$ 60,00 / 45.000 fichas. O rebuy quádruplo (R$ 120,00 / 90.000) só abre para quem cair na blind 1500/3000, após o add-on.</p>
+          <p class="players-note">Jogador novo entra sem buy-in. Marque o buy-in simples de cada um e lance rebuys, add-on e rebuy quádruplo no cartão de cada um. Não existe buy-in duplo; o duplo é só no rebuy. O rebuy quádruplo (R$ 120,00 / 90.000) só abre para quem cair na blind 1500/3000, após o add-on.</p>
           <button class="btn btn-draw" id="btnDraw" type="button" disabled>♣ Sortear lugares</button>
           <p class="draw-msg" id="drawMsg" aria-live="polite"></p>
           <div id="winnerBox"></div>
@@ -954,6 +948,7 @@
         if (!(typeof state.bubble.fund === "number" && state.bubble.fund >= 0)) state.bubble.fund = (typeof state.bubble.prize === "number" && state.bubble.prize > 50) ? state.bubble.prize - 50 : 0;
         if (!(typeof state.bubble.contribution === "number" && state.bubble.contribution > 0)) state.bubble.contribution = 50;
         if (state.bubble.result !== "won" && state.bubble.result !== "lost") state.bubble.result = null;
+        state.players.forEach(function (pl) { if (!(pl.buyin === 0 || pl.buyin === 1)) pl.buyin = pl.buyin > 1 ? 1 : 0; if (!pl.counts) pl.counts = emptyCounts(); });
         if (!state.lastUpdateAt && data.savedAt) state.lastUpdateAt = data.savedAt;
         // timer ancorado no relógio: desconta o tempo com a página fechada
         if (state.running && state.endAt) {
@@ -981,11 +976,10 @@
         } catch (e) { /* salvo corrompido: começa limpo */ }
       }
 
-      // buy-in individual por jogador: 0 = sem buy-in, 1 = simples, 2 = duplo
+      // buy-in individual por jogador: 0 = sem buy-in, 1 = simples (não existe buy-in duplo)
       var BUYIN_OPTIONS = [
         { label: "Sem buy-in",     price: 0,  chips: 0 },
-        { label: "Buy-in simples", price: 30, chips: 15000 },
-        { label: "Buy-in duplo",   price: 60, chips: 45000 }
+        { label: "Buy-in simples", price: 30, chips: 15000 }
       ];
       // Elegibilidade do rebuy quádruplo: somente jogador eliminado durante a
       // primeira blind após o add-on (1500/3000), e apenas enquanto ela dura.
@@ -1240,7 +1234,7 @@
         var idBox = el("div", "player-id");
         idBox.appendChild(el("div", "pname", p.name));
         idBox.appendChild(el("div", "buyin-state " + (p.buyin > 0 ? "paid" : "pending"),
-          p.buyin === 2 ? "Buy-in duplo pago" : (p.buyin === 1 ? "Buy-in simples pago" : "Sem buy-in")));
+          p.buyin === 1 ? "Buy-in simples pago" : "Sem buy-in"));
         head.appendChild(idBox);
         if (place) head.appendChild(el("span", "place", place + "º"));
         if (!p.out) {
@@ -1430,7 +1424,7 @@
         if (!canEdit()) return;
         var paid = state.players.filter(function (p) { return p.buyin > 0; });
         if (paid.length === 0) {
-          showDrawMsg("Escolha buy-in simples ou duplo para pelo menos um jogador para sortear os lugares.", false);
+          showDrawMsg("Marque o buy-in simples de pelo menos um jogador para sortear os lugares.", false);
           return;
         }
         state.players.forEach(function (p) { p.seat = null; });
