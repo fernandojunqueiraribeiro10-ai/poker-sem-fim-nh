@@ -703,6 +703,7 @@
             <input id="playerName" type="text" placeholder="Nome do jogador" autocomplete="off" maxlength="40" aria-label="Nome do jogador" />
             <button class="btn-add" type="submit">Adicionar</button>
           </form>
+          <p class="msg" id="purchaseLock" hidden></p>
           <p class="players-note">Jogador novo entra sem buy-in. Marque o buy-in simples de cada um e lance rebuys, add-on e rebuy quádruplo no cartão de cada um. Não existe buy-in duplo; o duplo é só no rebuy. O rebuy quádruplo (R$ 120,00 / 90.000) só abre para quem cair na blind 1500/3000, após o add-on.</p>
           <button class="btn btn-draw" id="btnDraw" type="button" disabled>♣ Sortear lugares</button>
           <p class="draw-msg" id="drawMsg" aria-live="polite"></p>
@@ -1382,6 +1383,16 @@
       }
 
       function renderPlayers() {
+        var lock = $("purchaseLock");
+        if (lock) {
+          if (canPurchase()) { lock.hidden = true; lock.textContent = ""; }
+          else {
+            lock.hidden = false;
+            lock.textContent = state.needsNewController ? "🔒 Lançamentos bloqueados: a sala está aguardando um novo responsável. Toque em \"Assumir o controle\" na seção Controle para liberar os buy-ins." :
+              (state.transferred ? "🔒 Lançamentos bloqueados: o controle foi passado para outra pessoa. Só o responsável atual lança buy-ins." :
+              "🔒 Lançamentos bloqueados: você está em modo consulta. Toque em \"Sou o responsável pelo controle\" na seção Controle, informe seu nome e assuma o controle para lançar buy-ins.");
+          }
+        }
         var alive = alivePlayers().slice().sort(function (a, b) {
           return (a.seat || 999) - (b.seat || 999) || a.id - b.id;
         });
