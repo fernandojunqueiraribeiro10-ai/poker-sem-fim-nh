@@ -777,6 +777,12 @@
         <h2 id="h-caixas">♥ Caixas do grupo</h2>
         <div class="panel">
           <p class="msg" id="caixaInfo" aria-live="polite"></p>
+          <div style="border:1px solid #5a3a1a;border-radius:14px;padding:12px;margin:10px 0;background:rgba(0,0,0,.25)">
+            <p style="margin:0 0 6px;font-weight:900;color:var(--gold-light)">♠ Caixinha do JJ (Desafio JJ)</p>
+            <p class="msg" id="jjBoxInfo" aria-live="polite"></p>
+            <label class="pct">Acumulado na caixinha R$ <input id="jjFund" type="number" min="0" step="10" style="width:100px"></label>
+            <label class="pct">Sai do pote por jogo R$ <input id="jjContribution" type="number" min="0" step="10" style="width:90px"></label>
+          </div>
           <label class="pct">Caixa Poker — saldo R$ <input id="caixaBalance" type="number" step="10" style="width:100px"></label>
           <label class="pct">Sai do pote por jogo R$ <input id="caixaContribution" type="number" min="0" step="10" style="width:90px"></label>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -1866,7 +1872,14 @@
         if (document.activeElement !== b) b.value = state.caixaPoker.balance;
         if (document.activeElement !== c) c.value = state.caixaPoker.contribution;
         b.disabled = !canEdit(); c.disabled = !canEdit();
-        $("caixaInfo").textContent = "Caixa Poker: " + money.format(state.caixaPoker.balance) + " (baralhos, manutenção das mesas). Entram " + money.format(state.caixaPoker.contribution) + " por jogo, saindo do pote. Desafio JJ: " + money.format(state.bubble.fund) + " acumulados, valendo " + money.format(bubblePrizeAtStake()) + " neste jogo.";
+        $("caixaInfo").textContent = "Caixa Poker: " + money.format(state.caixaPoker.balance) + " (baralhos, manutenção das mesas). Entram " + money.format(state.caixaPoker.contribution) + " por jogo, saindo do pote.";
+        var jjInfo = $("jjBoxInfo");
+        if (jjInfo) jjInfo.textContent = "Caixinha separada do Desafio JJ: " + money.format(state.bubble.fund) + " acumulados de jogos anteriores + " + money.format(state.bubble.contribution) + " deste jogo = prêmio de " + money.format(bubblePrizeAtStake()) + " pra quem bater o JJ. Se não bater, acumula mais " + money.format(state.bubble.contribution) + " pro próximo jogo; se bater, a caixinha zera.";
+        var jjF = $("jjFund"), jjC = $("jjContribution");
+        if (jjF && document.activeElement !== jjF) jjF.value = state.bubble.fund;
+        if (jjC && document.activeElement !== jjC) jjC.value = state.bubble.contribution;
+        if (jjF) jjF.disabled = !canEdit();
+        if (jjC) jjC.disabled = !canEdit();
         var list = $("expenseList");
         list.textContent = "";
         state.caixaPoker.expenses.slice().reverse().forEach(function (e) {
@@ -2402,6 +2415,8 @@
       $("btnPlacesAuto").addEventListener("click", function () { if (!canEdit()) return; state.payoutPlaces = null; buildPrizes(); renderPrizes(); saveState(); });
       $("bubbleFund").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.fund = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("bubbleContribution").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.contribution = isNaN(v) || v <= 0 ? 50 : v; renderPrizes(); saveState(); });
+      $("jjFund").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.fund = isNaN(v) || v < 0 ? 0 : v; buildPrizes(); renderPrizes(); saveState(); });
+      $("jjContribution").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.bubble.contribution = isNaN(v) || v <= 0 ? 50 : v; buildPrizes(); renderPrizes(); saveState(); });
       $("bubbleSelect").addEventListener("change", function () { if (!canEdit()) return; state.bubble.playerId = this.value ? parseInt(this.value, 10) : null; buildPrizes(); renderPrizes(); saveState(); });
       $("btnBubbleWon").addEventListener("click", function () { if (!canEdit() || !bubblePlayer()) return; state.bubble.result = "won"; state.bubble.playerId = bubblePlayer().id; logHistory("bolha", "Bolha da mesa final: " + bubblePlayer().name + " bateu o JJ e levou a caixinha de " + money.format(bubblePrizeAtStake()) + "."); buildPrizes(); renderPrizes(); saveState(); });
       $("btnBubbleLost").addEventListener("click", function () { if (!canEdit() || !bubblePlayer()) return; state.bubble.result = "lost"; state.bubble.playerId = bubblePlayer().id; logHistory("bolha", "Bolha da mesa final: " + bubblePlayer().name + " não bateu o JJ. " + money.format(state.bubble.contribution) + " do pote foram pra caixinha, que acumula pro próximo jogo."); buildPrizes(); renderPrizes(); saveState(); });
