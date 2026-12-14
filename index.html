@@ -1341,6 +1341,19 @@
           refreshAll();
         });
         dealerRow.appendChild(bDealer);
+        var isCook = state.cook.name === p.name;
+        var bCook = el("button", "btn-buyin" + (isCook ? "" : " none"));
+        bCook.type = "button";
+        bCook.appendChild(document.createTextNode(isCook ? "♥ Cozinheiro da noite" : "Marcar como cozinheiro"));
+        bCook.appendChild(el("small", null, isCook ? "R$ 30,00 do pote · toque para desmarcar" : "R$ 30,00 do pote"));
+        bCook.disabled = !canEdit();
+        bCook.setAttribute("aria-pressed", isCook ? "true" : "false");
+        bCook.addEventListener("click", function () {
+          if (!canEdit()) return;
+          state.cook.name = isCook ? "" : p.name;
+          refreshAll();
+        });
+        dealerRow.appendChild(bCook);
         li.appendChild(dealerRow);
 
         var grid = el("div", "purchase-grid");
