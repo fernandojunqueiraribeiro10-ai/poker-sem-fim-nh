@@ -1602,19 +1602,21 @@
         var gp = Math.max(state.ranking.gamesPlanned, 1);
         return Math.round(rankingTarget() / gp * 100) / 100;
       }
+      function cookAmount() { return state.cook && state.cook.name && String(state.cook.name).trim() ? state.cook.amount : 0; }
       function dealersTotal() { return state.dealers.reduce(function (t, dl) { return t + (dl.name && String(dl.name).trim() ? dl.amount : 0); }, 0); }
       function dealersSummary() { var named = state.dealers.filter(function (dl) { return dl.name && String(dl.name).trim(); }); return named.length ? named.map(function (dl, i) { return "dealer " + (i + 1) + " " + dl.name + " " + money.format(dl.amount); }).join(" · ") : "nenhum dealer escolhido"; }
       function potDeductions() {
-        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + dealersTotal() + state.cook.amount;
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + dealersTotal() + cookAmount();
       }
       function computePrizes() {
         var pot = potTotal();
         var places = paidPlaces(pot);
         var distributable = Math.max(pot - potDeductions(), 0);
-        var last = Math.min(state.lastFixed, distributable);
-        var remainder = Math.max(distributable - last, 0);
         var split = splitFor(places);
         var sum = split.reduce(function (a, b) { return a + (Number(b) || 0); }, 0) || 1;
+        var minShare = split.length ? Math.min.apply(null, split.map(function (x) { return Number(x) || 0; })) : 0;
+        var last = distributable <= state.lastFixed && minShare > 0 ? distributable * minShare / (sum + minShare) : Math.min(state.lastFixed, distributable);
+        var remainder = Math.max(distributable - last, 0);
         var amounts = [];
         for (var i = 0; i < places; i++) {
           if (i === places - 1) amounts.push(Math.round(last * 100) / 100);
@@ -1687,7 +1689,7 @@
         $("payoutInfo").textContent = (state.payoutPlaces ?
           "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
           "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
-          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(dealersTotal()) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(dealersTotal()) + " · Cozinheiro " + money.format(cookAmount()) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
           (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
         var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
         if (needsRebuild) { buildPrizes(); info = computePrizes(); }
