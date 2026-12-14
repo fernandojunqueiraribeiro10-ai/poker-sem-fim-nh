@@ -1323,6 +1323,26 @@
         });
         li.appendChild(buyinOptions);
 
+        var dealerRow = el("div", "buyin-options");
+        dealerRow.setAttribute("role", "group");
+        dealerRow.setAttribute("aria-label", "Dealer da noite: " + p.name);
+        var isDealer = state.dealers.some(function (dl) { return dl.name === p.name; });
+        var bDealer = el("button", "btn-buyin" + (isDealer ? "" : " none"));
+        bDealer.type = "button";
+        bDealer.appendChild(document.createTextNode(isDealer ? "♠ Dealer da noite" : "Marcar como dealer"));
+        bDealer.appendChild(el("small", null, isDealer ? "R$ 30,00 do pote · toque para desmarcar" : "R$ 30,00 do pote"));
+        bDealer.disabled = !canEdit();
+        bDealer.setAttribute("aria-pressed", isDealer ? "true" : "false");
+        bDealer.addEventListener("click", function () {
+          if (!canEdit()) return;
+          if (isDealer) state.dealers = state.dealers.filter(function (dl) { return dl.name !== p.name; });
+          else state.dealers.push({ name: p.name, amount: 30 });
+          if (!state.dealers.length) state.dealers = [{ name: "", amount: 30 }];
+          refreshAll();
+        });
+        dealerRow.appendChild(bDealer);
+        li.appendChild(dealerRow);
+
         var grid = el("div", "purchase-grid");
         PURCHASES.forEach(function (c) {
           var item = el("div", "purchase");
