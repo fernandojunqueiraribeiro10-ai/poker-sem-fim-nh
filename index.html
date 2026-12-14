@@ -782,13 +782,9 @@
             <input id="expenseAmount" type="number" min="0" step="5" placeholder="R$" style="width:90px">
             <button class="btn btn-ghost" id="btnExpense" type="button">Lançar gasto</button>
           </div>
-          <div style="margin-top:12px">
-            <label class="pct">Dealer 1 da noite <select id="dealerSelect" aria-label="Escolher o dealer 1"></select> <input id="dealerName" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
-            <label class="pct">R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
-          </div>
-          <div style="margin-top:8px">
-            <label class="pct">Dealer 2 da noite (opcional) <select id="dealer2Select" aria-label="Escolher o dealer 2"></select> <input id="dealer2Name" type="text" placeholder="ou outro nome — vazio = sem dealer 2" style="min-width:120px"></label>
-            <label class="pct">R$ <input id="dealer2Amount" type="number" min="0" step="5" style="width:80px"></label>
+          <div id="dealersList" style="margin-top:12px"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn btn-ghost" id="btnAddDealer" type="button">+ Adicionar dealer</button>
           </div>
           <div style="margin-top:8px">
             <label class="pct">Cozinheiro da noite <select id="cookSelect" aria-label="Escolher o cozinheiro"></select> <input id="cookName" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
@@ -873,8 +869,7 @@
         finalizeSnapshot: null,
         ranking: { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [], active: false },
         caixaPoker: { balance: 0, contribution: 70, expenses: [] },
-        dealer: { name: "", amount: 30 },
-        dealer2: { name: "", amount: 30 },
+        dealers: [{ name: "", amount: 30 }, { name: "", amount: 30 }],
         cook: { name: "", amount: 30 },
         nightPaymentsDone: false,
         controller: { name: "", playerId: null },
@@ -924,7 +919,7 @@
       }
       function applyLoadedState(data) {
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
-        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","finalizeSnapshot","ranking","caixaPoker","caixasZeroed20261213","dealer","dealer2","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
+        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","finalizeSnapshot","ranking","caixaPoker","caixasZeroed20261213","dealers","dealer","dealer2","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
         keep.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
         if (!state.controller) state.controller = { name: "", playerId: null };
         if (!Array.isArray(state.history)) state.history = [];
@@ -945,11 +940,15 @@
         if (!state.ranking.standings || typeof state.ranking.standings !== "object") state.ranking.standings = {};
         if (!Array.isArray(state.ranking.history)) state.ranking.history = [];
         if (!state.caixaPoker || typeof state.caixaPoker !== "object") state.caixaPoker = { balance: 0, contribution: 70, expenses: [] };
-        if (!state.dealer || typeof state.dealer !== "object") state.dealer = { name: "", amount: 30 };
+        if (!Array.isArray(state.dealers)) {
+          state.dealers = [];
+          if (state.dealer && typeof state.dealer === "object") state.dealers.push({ name: String(state.dealer.name || ""), amount: typeof state.dealer.amount === "number" ? state.dealer.amount : 30 });
+          if (state.dealer2 && typeof state.dealer2 === "object") state.dealers.push({ name: String(state.dealer2.name || ""), amount: typeof state.dealer2.amount === "number" ? state.dealer2.amount : 30 });
+          if (!state.dealers.length) state.dealers = [{ name: "", amount: 30 }, { name: "", amount: 30 }];
+        }
+        state.dealers = state.dealers.filter(function (dl) { return dl && typeof dl === "object"; }).map(function (dl) { return { name: String(dl.name || ""), amount: (typeof dl.amount === "number" && dl.amount >= 0) ? dl.amount : 30 }; });
+        if (!state.dealers.length) state.dealers = [{ name: "", amount: 30 }];
         if (!state.cook || typeof state.cook !== "object") state.cook = { name: "", amount: 30 };
-        if (!(typeof state.dealer.amount === "number" && state.dealer.amount >= 0)) state.dealer.amount = 30;
-        if (!state.dealer2 || typeof state.dealer2 !== "object") state.dealer2 = { name: "", amount: 30 };
-        if (!(typeof state.dealer2.amount === "number" && state.dealer2.amount >= 0)) state.dealer2.amount = 30;
         if (!(typeof state.cook.amount === "number" && state.cook.amount >= 0)) state.cook.amount = 30;
         state.nightPaymentsDone = !!state.nightPaymentsDone;
         if (!state.deductionsV2) { state.caixaPoker.contribution = 70; state.ranking.contributionOverride = 130; state.deductionsV2 = true; }
@@ -1558,9 +1557,10 @@
         var gp = Math.max(state.ranking.gamesPlanned, 1);
         return Math.round(rankingTarget() / gp * 100) / 100;
       }
-      function dealer2Amount() { return state.dealer2 && state.dealer2.name && String(state.dealer2.name).trim() ? state.dealer2.amount : 0; }
+      function dealersTotal() { return state.dealers.reduce(function (t, dl) { return t + (dl.name && String(dl.name).trim() ? dl.amount : 0); }, 0); }
+      function dealersSummary() { var named = state.dealers.filter(function (dl) { return dl.name && String(dl.name).trim(); }); return named.length ? named.map(function (dl, i) { return "dealer " + (i + 1) + " " + dl.name + " " + money.format(dl.amount); }).join(" · ") : "nenhum dealer escolhido"; }
       function potDeductions() {
-        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + dealer2Amount() + state.cook.amount;
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + dealersTotal() + state.cook.amount;
       }
       function computePrizes() {
         var pot = potTotal();
@@ -1642,7 +1642,7 @@
         $("payoutInfo").textContent = (state.payoutPlaces ?
           "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
           "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
-          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(state.dealer.amount + dealer2Amount()) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(dealersTotal()) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
           (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
         var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
         if (needsRebuild) { buildPrizes(); info = computePrizes(); }
@@ -1812,8 +1812,9 @@
           list.appendChild(el("li", "", new Date(e.ts).toLocaleDateString("pt-BR") + " — " + e.desc + ": −" + money.format(e.amount)));
         });
         $("btnExpense").disabled = !canEdit();
-        var dn = $("dealerName"), da = $("dealerAmount"), d2n = $("dealer2Name"), d2a = $("dealer2Amount"), cn = $("cookName"), ca = $("cookAmount");
-        [["dealerSelect", state.dealer.name], ["dealer2Select", state.dealer2.name], ["cookSelect", state.cook.name]].forEach(function (pair) {
+        var cn = $("cookName"), ca = $("cookAmount");
+        renderDealers();
+        [["cookSelect", state.cook.name]].forEach(function (pair) {
           var sel = $(pair[0]);
           var cur = pair[1];
           sel.textContent = "";
@@ -1823,17 +1824,49 @@
           sel.value = state.players.some(function (pl) { return pl.name === cur; }) ? cur : (cur ? "__outro__" : "");
           sel.disabled = !canEdit();
         });
-        if (document.activeElement !== dn) dn.value = state.dealer.name;
-        if (document.activeElement !== da) da.value = state.dealer.amount;
-        if (document.activeElement !== d2n) d2n.value = state.dealer2.name;
-        if (document.activeElement !== d2a) d2a.value = state.dealer2.amount;
         if (document.activeElement !== cn) cn.value = state.cook.name;
         if (document.activeElement !== ca) ca.value = state.cook.amount;
-        dn.disabled = da.disabled = d2n.disabled = d2a.disabled = cn.disabled = ca.disabled = !canEdit();
+        cn.disabled = ca.disabled = !canEdit();
+        $("btnAddDealer").disabled = !canEdit();
         $("btnNightPayments").disabled = !canEdit() || state.nightPaymentsDone;
         $("nightPayInfo").textContent = state.nightPaymentsDone ?
-          "Pagamentos da noite registrados: dealer 1 " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · dealer 2 " + (state.dealer2.name || "—") + " " + money.format(state.dealer2.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
-          "Geralmente são 2 dealers e 1 cozinheiro, pessoas diferentes: cada um recebe direto no seu nome. O dealer 2 é opcional — sem nome, não sai nada do pote para ele. Registre os pagamentos no fim da noite.";
+          "Pagamentos da noite registrados: " + dealersSummary() + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
+          "Geralmente são 2 dealers (às vezes 1, raramente 3) e 1 cozinheiro, pessoas diferentes: cada um recebe direto no seu nome. Dealer sem nome não sai do pote. Use \"+ Adicionar dealer\" se precisar de mais um. Registre os pagamentos no fim da noite.";
+      }
+      function renderDealers() {
+        var wrap = $("dealersList");
+        if (!wrap) return;
+        var focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.dkey : null;
+        wrap.textContent = "";
+        state.dealers.forEach(function (dl, idx) {
+          var row = document.createElement("div");
+          row.style.marginTop = idx ? "8px" : "0";
+          var label = document.createElement("label"); label.className = "pct";
+          label.textContent = "Dealer " + (idx + 1) + " da noite ";
+          var sel = document.createElement("select"); sel.setAttribute("aria-label", "Escolher o dealer " + (idx + 1)); sel.dataset.dkey = "sel" + idx;
+          var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "— escolher —"; sel.appendChild(o0);
+          state.players.forEach(function (pl) { var o = document.createElement("option"); o.value = pl.name; o.textContent = pl.name; sel.appendChild(o); });
+          var ox = document.createElement("option"); ox.value = "__outro__"; ox.textContent = "Outro nome"; sel.appendChild(ox);
+          sel.value = state.players.some(function (pl) { return pl.name === dl.name; }) ? dl.name : (dl.name ? "__outro__" : "");
+          sel.disabled = !canEdit();
+          sel.addEventListener("change", function () { if (!canEdit()) return; if (this.value !== "__outro__") { dl.name = this.value; } renderPrizes(); saveState(); });
+          label.appendChild(sel);
+          var inp = document.createElement("input"); inp.type = "text"; inp.placeholder = "ou outro nome — vazio = sem dealer"; inp.style.minWidth = "140px"; inp.dataset.dkey = "name" + idx; inp.value = dl.name; inp.disabled = !canEdit();
+          inp.addEventListener("input", function () { if (!canEdit()) return; dl.name = this.value; renderPrizes(); saveState(); });
+          label.appendChild(document.createTextNode(" ")); label.appendChild(inp);
+          var amtLabel = document.createElement("label"); amtLabel.className = "pct"; amtLabel.textContent = "R$ ";
+          var amt = document.createElement("input"); amt.type = "number"; amt.min = "0"; amt.step = "5"; amt.style.width = "80px"; amt.dataset.dkey = "amt" + idx; amt.value = dl.amount; amt.disabled = !canEdit();
+          amt.addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); dl.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+          amtLabel.appendChild(amt);
+          row.appendChild(label); row.appendChild(document.createTextNode(" ")); row.appendChild(amtLabel);
+          if (state.dealers.length > 1) {
+            var rm = document.createElement("button"); rm.type = "button"; rm.className = "btn btn-ghost"; rm.textContent = "Remover"; rm.style.marginLeft = "8px"; rm.disabled = !canEdit();
+            rm.addEventListener("click", function () { if (!canEdit()) return; state.dealers.splice(idx, 1); renderPrizes(); saveState(); });
+            row.appendChild(rm);
+          }
+          wrap.appendChild(row);
+        });
+        if (focusKey) { var f = wrap.querySelector('[data-dkey="' + focusKey + '"]'); if (f && document.activeElement !== f) { f.focus(); if (f.setSelectionRange && f.value) { try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {} } } }
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
@@ -2335,19 +2368,12 @@
         $("expenseDesc").value = ""; $("expenseAmount").value = "";
         refreshAll();
       });
-      $("dealerSelect").addEventListener("change", function () { if (!canEdit()) return; if (this.value !== "__outro__") { state.dealer.name = this.value; $("dealerName").value = this.value; } saveState(); });
-      $("cookSelect").addEventListener("change", function () { if (!canEdit()) return; if (this.value !== "__outro__") { state.cook.name = this.value; $("cookName").value = this.value; } saveState(); });
-      $("dealerName").addEventListener("input", function () { if (!canEdit()) return; state.dealer.name = this.value; saveState(); });
-      $("cookName").addEventListener("input", function () { if (!canEdit()) return; state.cook.name = this.value; saveState(); });
-      $("dealerAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
-      $("dealer2Select").addEventListener("change", function () { if (!canEdit()) return; if (this.value !== "__outro__") { state.dealer2.name = this.value; $("dealer2Name").value = this.value; } saveState(); });
-      $("dealer2Name").addEventListener("input", function () { if (!canEdit()) return; state.dealer2.name = this.value; saveState(); });
-      $("dealer2Amount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer2.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("btnAddDealer").addEventListener("click", function () { if (!canEdit()) return; state.dealers.push({ name: "", amount: 30 }); renderPrizes(); saveState(); });
       $("cookAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.cook.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("btnNightPayments").addEventListener("click", function () {
         if (!canEdit() || state.nightPaymentsDone) return;
         state.nightPaymentsDone = true;
-        logHistory("pagamentos", "Pagamentos da noite: dealer 1 " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · dealer 2 " + (state.dealer2.name || "—") + " " + money.format(state.dealer2.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome (saíram do pote).");
+        logHistory("pagamentos", "Pagamentos da noite: " + dealersSummary() + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome (saíram do pote).");
         refreshAll();
       });
       $("btnUndo").addEventListener("click", function () {
@@ -2415,7 +2441,7 @@
         state.bubble.result = null;
         state.bubble.playerId = null;
         state.nightPaymentsDone = false;
-        state.dealer.name = ""; state.dealer2.name = "";
+        state.dealers.forEach(function (dl) { dl.name = ""; });
         state.cook.name = "";
         state.payoutPlaces = null;
         state.running = false;
