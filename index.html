@@ -787,7 +787,7 @@
             <label class="pct">R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
           </div>
           <div style="margin-top:8px">
-            <label class="pct">Dealer 2 da noite <select id="dealer2Select" aria-label="Escolher o dealer 2"></select> <input id="dealer2Name" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
+            <label class="pct">Dealer 2 da noite (opcional) <select id="dealer2Select" aria-label="Escolher o dealer 2"></select> <input id="dealer2Name" type="text" placeholder="ou outro nome — vazio = sem dealer 2" style="min-width:120px"></label>
             <label class="pct">R$ <input id="dealer2Amount" type="number" min="0" step="5" style="width:80px"></label>
           </div>
           <div style="margin-top:8px">
@@ -1558,8 +1558,9 @@
         var gp = Math.max(state.ranking.gamesPlanned, 1);
         return Math.round(rankingTarget() / gp * 100) / 100;
       }
+      function dealer2Amount() { return state.dealer2 && state.dealer2.name && String(state.dealer2.name).trim() ? state.dealer2.amount : 0; }
       function potDeductions() {
-        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + state.dealer2.amount + state.cook.amount;
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + dealer2Amount() + state.cook.amount;
       }
       function computePrizes() {
         var pot = potTotal();
@@ -1641,7 +1642,7 @@
         $("payoutInfo").textContent = (state.payoutPlaces ?
           "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
           "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
-          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(state.dealer.amount + state.dealer2.amount) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(state.dealer.amount + dealer2Amount()) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
           (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
         var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
         if (needsRebuild) { buildPrizes(); info = computePrizes(); }
@@ -1832,7 +1833,7 @@
         $("btnNightPayments").disabled = !canEdit() || state.nightPaymentsDone;
         $("nightPayInfo").textContent = state.nightPaymentsDone ?
           "Pagamentos da noite registrados: dealer 1 " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · dealer 2 " + (state.dealer2.name || "—") + " " + money.format(state.dealer2.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
-          "São 2 dealers e 1 cozinheiro, pessoas diferentes: cada um recebe direto no seu nome, " + money.format(state.dealer.amount) + " + " + money.format(state.dealer2.amount) + " + " + money.format(state.cook.amount) + " do pote. Registre os pagamentos no fim da noite.";
+          "Geralmente são 2 dealers e 1 cozinheiro, pessoas diferentes: cada um recebe direto no seu nome. O dealer 2 é opcional — sem nome, não sai nada do pote para ele. Registre os pagamentos no fim da noite.";
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
