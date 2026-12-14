@@ -1393,12 +1393,12 @@
               "🔒 Lançamentos bloqueados: você está em modo consulta. Toque em \"Sou o responsável pelo controle\" na seção Controle, informe seu nome e assuma o controle para lançar buy-ins.");
           }
         }
-        var alive = alivePlayers().slice().sort(function (a, b) {
+        var alive = state.players.filter(function (p) { return !p.out; }).slice().sort(function (a, b) {
           return (a.seat || 999) - (b.seat || 999) || a.id - b.id;
         });
         var out = outPlayers();
         $("statTotal").textContent = state.players.length;
-        $("statAlive").textContent = alive.length;
+        $("statAlive").textContent = alivePlayers().length;
         $("statOut").textContent = out.length;
         $("statBuyins").textContent = state.players.filter(function (p) { return p.buyin > 0; }).length;
         $("emptyPlayers").hidden = state.players.length > 0;
@@ -1420,10 +1420,11 @@
 
         var wb = $("winnerBox");
         wb.textContent = "";
-        if (alive.length === 1 && out.length > 0) {
+        var champAlive = alivePlayers();
+        if (champAlive.length === 1 && out.length > 0) {
           var w = el("div", "winner");
           w.appendChild(el("small", null, "♠ Campeão ♠"));
-          w.appendChild(document.createTextNode(alive[0].name));
+          w.appendChild(document.createTextNode(champAlive[0].name));
           wb.appendChild(w);
         }
       }
