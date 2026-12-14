@@ -783,8 +783,12 @@
             <button class="btn btn-ghost" id="btnExpense" type="button">Lançar gasto</button>
           </div>
           <div style="margin-top:12px">
-            <label class="pct">Dealer da noite <select id="dealerSelect" aria-label="Escolher o dealer"></select> <input id="dealerName" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
+            <label class="pct">Dealer 1 da noite <select id="dealerSelect" aria-label="Escolher o dealer 1"></select> <input id="dealerName" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
             <label class="pct">R$ <input id="dealerAmount" type="number" min="0" step="5" style="width:80px"></label>
+          </div>
+          <div style="margin-top:8px">
+            <label class="pct">Dealer 2 da noite <select id="dealer2Select" aria-label="Escolher o dealer 2"></select> <input id="dealer2Name" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
+            <label class="pct">R$ <input id="dealer2Amount" type="number" min="0" step="5" style="width:80px"></label>
           </div>
           <div style="margin-top:8px">
             <label class="pct">Cozinheiro da noite <select id="cookSelect" aria-label="Escolher o cozinheiro"></select> <input id="cookName" type="text" placeholder="ou outro nome" style="min-width:120px"></label>
@@ -870,6 +874,7 @@
         ranking: { season: "Janeiro a Março de 2027", prizes: [500, 400, 300, 200, 150, 150], fund: 0, gamesPlanned: 13, gamesPlayed: 0, standings: {}, history: [], active: false },
         caixaPoker: { balance: 0, contribution: 70, expenses: [] },
         dealer: { name: "", amount: 30 },
+        dealer2: { name: "", amount: 30 },
         cook: { name: "", amount: 30 },
         nightPaymentsDone: false,
         controller: { name: "", playerId: null },
@@ -919,7 +924,7 @@
       }
       function applyLoadedState(data) {
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
-        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","finalizeSnapshot","ranking","caixaPoker","caixasZeroed20261213","dealer","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
+        var keep = ["levelIndex","secondsLeft","running","breakFinished","endAt","players","nextId","outCounter","pcts","payoutPlaces","payoutSplits","lastFixed","bubble","gameId","gameFinalized","finalizeSnapshot","ranking","caixaPoker","caixasZeroed20261213","dealer","dealer2","cook","nightPaymentsDone","deductionsV2","controller","controlMode","transferred","needsNewController","pin","lastUpdateAt","history","nextHistoryId"];
         keep.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
         if (!state.controller) state.controller = { name: "", playerId: null };
         if (!Array.isArray(state.history)) state.history = [];
@@ -943,6 +948,8 @@
         if (!state.dealer || typeof state.dealer !== "object") state.dealer = { name: "", amount: 30 };
         if (!state.cook || typeof state.cook !== "object") state.cook = { name: "", amount: 30 };
         if (!(typeof state.dealer.amount === "number" && state.dealer.amount >= 0)) state.dealer.amount = 30;
+        if (!state.dealer2 || typeof state.dealer2 !== "object") state.dealer2 = { name: "", amount: 30 };
+        if (!(typeof state.dealer2.amount === "number" && state.dealer2.amount >= 0)) state.dealer2.amount = 30;
         if (!(typeof state.cook.amount === "number" && state.cook.amount >= 0)) state.cook.amount = 30;
         state.nightPaymentsDone = !!state.nightPaymentsDone;
         if (!state.deductionsV2) { state.caixaPoker.contribution = 70; state.ranking.contributionOverride = 130; state.deductionsV2 = true; }
@@ -1552,7 +1559,7 @@
         return Math.round(rankingTarget() / gp * 100) / 100;
       }
       function potDeductions() {
-        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + state.cook.amount;
+        return bubbleDeduction() + state.caixaPoker.contribution + rankingContribution() + state.dealer.amount + state.dealer2.amount + state.cook.amount;
       }
       function computePrizes() {
         var pot = potTotal();
@@ -1634,7 +1641,7 @@
         $("payoutInfo").textContent = (state.payoutPlaces ?
           "Ganhadores definidos manualmente: " + info.places + " lugares pagos (pela faixa do pote seriam " + auto + ")." :
           "Pela faixa do pote (" + money.format(info.pot) + "): " + info.places + " lugares pagos.") +
-          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealer " + money.format(state.dealer.amount) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
+          " Do pote saem: Caixa Poker " + money.format(state.caixaPoker.contribution) + (state.ranking.active ? " · Ranking " + money.format(rankingContribution()) : "") + " · Dealers " + money.format(state.dealer.amount + state.dealer2.amount) + " · Cozinheiro " + money.format(state.cook.amount) + (bubbleDeduction() ? " · Desafio JJ " + money.format(bubbleDeduction()) : "") + " (total " + money.format(potDeductions()) + "). Premiação do torneio sobre " + money.format(info.distributable) + "." +
           (state.bubble.result === "won" ? " O ganhador da bolha leva " + money.format(bubblePrizeAtStake()) + " do Desafio JJ." : "");
         var needsRebuild = !$("prizeAmt0") || ($("prizes").children.length !== info.places);
         if (needsRebuild) { buildPrizes(); info = computePrizes(); }
@@ -1804,8 +1811,8 @@
           list.appendChild(el("li", "", new Date(e.ts).toLocaleDateString("pt-BR") + " — " + e.desc + ": −" + money.format(e.amount)));
         });
         $("btnExpense").disabled = !canEdit();
-        var dn = $("dealerName"), da = $("dealerAmount"), cn = $("cookName"), ca = $("cookAmount");
-        [["dealerSelect", state.dealer.name], ["cookSelect", state.cook.name]].forEach(function (pair) {
+        var dn = $("dealerName"), da = $("dealerAmount"), d2n = $("dealer2Name"), d2a = $("dealer2Amount"), cn = $("cookName"), ca = $("cookAmount");
+        [["dealerSelect", state.dealer.name], ["dealer2Select", state.dealer2.name], ["cookSelect", state.cook.name]].forEach(function (pair) {
           var sel = $(pair[0]);
           var cur = pair[1];
           sel.textContent = "";
@@ -1817,13 +1824,15 @@
         });
         if (document.activeElement !== dn) dn.value = state.dealer.name;
         if (document.activeElement !== da) da.value = state.dealer.amount;
+        if (document.activeElement !== d2n) d2n.value = state.dealer2.name;
+        if (document.activeElement !== d2a) d2a.value = state.dealer2.amount;
         if (document.activeElement !== cn) cn.value = state.cook.name;
         if (document.activeElement !== ca) ca.value = state.cook.amount;
-        dn.disabled = da.disabled = cn.disabled = ca.disabled = !canEdit();
+        dn.disabled = da.disabled = d2n.disabled = d2a.disabled = cn.disabled = ca.disabled = !canEdit();
         $("btnNightPayments").disabled = !canEdit() || state.nightPaymentsDone;
         $("nightPayInfo").textContent = state.nightPaymentsDone ?
-          "Pagamentos da noite registrados: dealer " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
-          "Dealer e cozinheiro são pessoas diferentes: cada um recebe direto no seu nome, " + money.format(state.dealer.amount) + " + " + money.format(state.cook.amount) + " do pote. Registre os pagamentos no fim da noite.";
+          "Pagamentos da noite registrados: dealer 1 " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · dealer 2 " + (state.dealer2.name || "—") + " " + money.format(state.dealer2.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome." :
+          "São 2 dealers e 1 cozinheiro, pessoas diferentes: cada um recebe direto no seu nome, " + money.format(state.dealer.amount) + " + " + money.format(state.dealer2.amount) + " + " + money.format(state.cook.amount) + " do pote. Registre os pagamentos no fim da noite.";
       }
       function finalizeGame() {
         if (!canEdit() || state.gameFinalized || !champion()) return;
@@ -2330,11 +2339,14 @@
       $("dealerName").addEventListener("input", function () { if (!canEdit()) return; state.dealer.name = this.value; saveState(); });
       $("cookName").addEventListener("input", function () { if (!canEdit()) return; state.cook.name = this.value; saveState(); });
       $("dealerAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
+      $("dealer2Select").addEventListener("change", function () { if (!canEdit()) return; if (this.value !== "__outro__") { state.dealer2.name = this.value; $("dealer2Name").value = this.value; } saveState(); });
+      $("dealer2Name").addEventListener("input", function () { if (!canEdit()) return; state.dealer2.name = this.value; saveState(); });
+      $("dealer2Amount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.dealer2.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("cookAmount").addEventListener("input", function () { if (!canEdit()) return; var v = parseFloat(this.value); state.cook.amount = isNaN(v) || v < 0 ? 0 : v; renderPrizes(); saveState(); });
       $("btnNightPayments").addEventListener("click", function () {
         if (!canEdit() || state.nightPaymentsDone) return;
         state.nightPaymentsDone = true;
-        logHistory("pagamentos", "Pagamentos da noite: dealer " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome (saíram do pote).");
+        logHistory("pagamentos", "Pagamentos da noite: dealer 1 " + (state.dealer.name || "—") + " " + money.format(state.dealer.amount) + " · dealer 2 " + (state.dealer2.name || "—") + " " + money.format(state.dealer2.amount) + " · cozinheiro " + (state.cook.name || "—") + " " + money.format(state.cook.amount) + ", cada um no seu nome (saíram do pote).");
         refreshAll();
       });
       $("btnUndo").addEventListener("click", function () {
@@ -2402,7 +2414,7 @@
         state.bubble.result = null;
         state.bubble.playerId = null;
         state.nightPaymentsDone = false;
-        state.dealer.name = "";
+        state.dealer.name = ""; state.dealer2.name = "";
         state.cook.name = "";
         state.payoutPlaces = null;
         state.running = false;
