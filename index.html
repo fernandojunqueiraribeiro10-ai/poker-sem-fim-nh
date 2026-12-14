@@ -2114,13 +2114,29 @@
         $("updatePanel").scrollIntoView({ behavior: "smooth", block: "center" });
       }
       function extractCode(text) {
-        var m = String(text || "").match(/PSFNH1:[A-Za-z0-9+/=]+/);
-        return m ? m[0] : String(text || "").trim();
+        // Cópias do WhatsApp podem quebrar o código com espaços e quebras de linha: compacta antes de procurar.
+        var compact = String(text || "").replace(/\s+/g, "");
+        var m = compact.match(/PSFNH1:[A-Za-z0-9+/=_-]+/);
+        return m ? m[0] : compact;
+      }
+      function decodeStateCode(raw) {
+        var b64 = String(raw || "").replace(/-/g, "+").replace(/_/g, "/");
+        // Texto colado depois do código pode grudar letras no fim: tenta aparar o excesso.
+        for (var trim = 0; trim <= 16 && trim < b64.length; trim++) {
+          var cand = trim ? b64.slice(0, -trim) : b64;
+          var padded = cand;
+          while (padded.length % 4) padded += "=";
+          try {
+            var data = JSON.parse(decodeURIComponent(escape(atob(padded))));
+            if (data && Array.isArray(data.players)) return data;
+          } catch (e) { /* tenta aparar mais */ }
+        }
+        throw new Error("invalid");
       }
       function importCodeText(text) {
         var code = extractCode(text);
         var raw = code.indexOf("PSFNH1:") === 0 ? code.slice(7) : code;
-        var data = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        var data = decodeStateCode(raw);
         if (!data || !Array.isArray(data.players)) throw new Error("invalid");
         applyLoadedState(data);
         state.controlMode = false; state.transferred = false;
@@ -2307,23 +2323,29 @@
         renderTimer(); refreshAll();
         controlMsg("Controle transferido: copie o código acima e envie ao novo responsável. Este aparelho voltou para modo consulta.", true);
       });
-      $("btnImport").addEventListener("click", function () { hidePanels(); $("importPanel").hidden = false; });
-      $("btnCancelImport").addEventListener("click", hidePanels);
-      var importArmed = false;
+      var importArmed = false, importArmTimer = null;
+      function disarmImport() {
+        importArmed = false;
+        if (importArmTimer) { clearTimeout(importArmTimer); importArmTimer = null; }
+        $("btnConfirmImport").textContent = "Importar e substituir";
+      }
+      $("btnImport").addEventListener("click", function () { hidePanels(); disarmImport(); controlMsg(""); $("importPanel").hidden = false; });
+      $("btnCancelImport").addEventListener("click", function () { disarmImport(); hidePanels(); });
       $("btnConfirmImport").addEventListener("click", function () {
         var code = $("importCode").value.trim();
         try {
           var probe = extractCode(code);
           var raw = probe.indexOf("PSFNH1:") === 0 ? probe.slice(7) : probe;
-          var data = JSON.parse(decodeURIComponent(escape(atob(raw))));
+          var data = decodeStateCode(raw);
           if (!data || !Array.isArray(data.players)) throw new Error("invalid");
           if (!importArmed) {
             importArmed = true;
             $("btnConfirmImport").textContent = "Tem certeza? Toque de novo para substituir";
-            setTimeout(function () { importArmed = false; $("btnConfirmImport").textContent = "Importar e substituir"; }, 4000);
+            controlMsg("Código válido: " + data.players.length + " jogador(es). Toque de novo em “Tem certeza?” para substituir o torneio deste aparelho.", true);
+            importArmTimer = setTimeout(function () { disarmImport(); controlMsg("Confirmação expirou. Toque em “Importar e substituir” e confirme de novo.", false); }, 15000);
             return;
           }
-          importArmed = false; $("btnConfirmImport").textContent = "Importar e substituir";
+          disarmImport();
           importCodeText(code);
           controlMsg("Estado importado. Se você foi indicado como novo responsável, toque em “assumir o controle”; senão, acompanhe em modo consulta.", true);
           window.scrollTo({ top: 0, behavior: "smooth" });
