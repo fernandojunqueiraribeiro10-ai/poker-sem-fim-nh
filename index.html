@@ -1453,8 +1453,9 @@
         $("outWrap").hidden = out.length === 0;
         var outList = $("outList");
         outList.textContent = "";
+        var placesMap = placements();
         out.forEach(function (p, idx) {
-          var place = state.players.length - idx;
+          var place = placesMap[p.id] || (state.players.length - idx);
           outList.appendChild(playerRow(p, place));
         });
 
